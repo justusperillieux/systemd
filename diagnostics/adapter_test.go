@@ -201,6 +201,28 @@ func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 	}
 }
 
+func TestRedactSecretsBoundsEmbeddedHeaderValues(t *testing.T) {
+	for name, test := range map[string]struct {
+		input string
+		want  string
+	}{
+		"cookie": {
+			input: `request={Cookie: session=cookie-secret; csrf=csrf-secret} status=ok`,
+			want:  `request={Cookie: [REDACTED]} status=ok`,
+		},
+		"digest authorization": {
+			input: `request=[Authorization: Digest username="worker", response="digest-secret"] status=ok`,
+			want:  `request=[Authorization: [REDACTED]] status=ok`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := redactSecrets(test.input); got != test.want {
+				t.Fatalf("redactSecrets() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: strings.Repeat("p", MaxPropertyValueBytes+50)}}
