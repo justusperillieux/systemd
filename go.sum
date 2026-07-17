@@ -1,4 +1,8 @@
 github.com/godbus/dbus/v5 v5.2.2 h1:TUR3TgtSVDmjiXOgAAyaZbYmIeP3DPkld3jgKGV8mXQ=
 github.com/godbus/dbus/v5 v5.2.2/go.mod h1:3AAv2+hPq5rdnr5txxxRwiGjPXamgoIHgz9FPBfOp3c=
+github.com/justusschock/go-concurrency v0.1.0 h1:fc+Gldg1jVimoEEnC6lw3U4bgBU9IgN4qFzzuVaVzyU=
+github.com/justusschock/go-concurrency v0.1.0/go.mod h1:Z6zdzwTP9zox+gYLvaY/f3gsnGJKEy+GqO2w9l3wBaU=
+github.com/justusschock/go-lifecycle v0.1.0 h1:IdKtPHQ/QSUHdjfigDaTDOZa712+qWyNaIyy835Vp+w=
+github.com/justusschock/go-lifecycle v0.1.0/go.mod h1:psNBDPYtdNjps4FsPVX6ch+leXztkD7zRkv0cKv2m8w=
 golang.org/x/sys v0.27.0 h1:wBqf8DvsY9Y/2P8gAfPDEYNuS30J4lPHJxXSb/nJZ+s=
 golang.org/x/sys v0.27.0/go.mod h1:/VUhepiaJMQUp4+oa/7Zr1D23ma6VTLIYjOOTFZPUcA=
