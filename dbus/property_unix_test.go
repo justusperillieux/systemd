@@ -159,6 +159,13 @@ func TestEncodeTransientServiceUsesExactSystemdPropertyShapes(t *testing.T) {
 	if err := descriptorOpen(duplicate); err != nil {
 		t.Fatalf("duplicate is not open before cleanup: %v", err)
 	}
+	closeOnExec, err := descriptorCloseOnExec(duplicate)
+	if err != nil {
+		t.Fatalf("inspect duplicate flags: %v", err)
+	}
+	if !closeOnExec {
+		t.Fatal("duplicate can leak across exec")
+	}
 	if err := cleanup(); err != nil {
 		t.Fatal(err)
 	}
@@ -232,4 +239,12 @@ func pipeDescriptors() (int, int, error) {
 func descriptorOpen(descriptor int) error {
 	var status syscall.Stat_t
 	return syscall.Fstat(descriptor, &status)
+}
+
+func descriptorCloseOnExec(descriptor int) (bool, error) {
+	flags, _, err := syscall.Syscall(syscall.SYS_FCNTL, uintptr(descriptor), uintptr(syscall.F_GETFD), 0)
+	if err != 0 {
+		return false, err
+	}
+	return flags&syscall.FD_CLOEXEC != 0, nil
 }
