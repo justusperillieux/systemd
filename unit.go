@@ -68,6 +68,17 @@ func NewUnitName(value string) (UnitName, error) {
 	return UnitName(value), nil
 }
 
+// Validate verifies a normal, template, or instantiated unit name.
+func (name UnitName) Validate() error {
+	return validateUnitName(string(name))
+}
+
+// ValidateConcrete verifies a normal or instantiated unit name that can be
+// passed to a manager operation. Template names require an instance first.
+func (name UnitName) ValidateConcrete() error {
+	return validateConcreteUnitName(name)
+}
+
 // NewDirective validates and constructs a directive. Empty values are valid.
 func NewDirective(key, value string) (Directive, error) {
 	directive := Directive{Key: key, Value: value}
@@ -195,15 +206,17 @@ func validateUnitName(value string) error {
 		return fmt.Errorf("%w: unrecognized suffix", ErrInvalidUnitName)
 	}
 	stem := value[:suffixStart]
-	instanceMarkSeen := false
+	instanceMark := strings.IndexByte(stem, '@')
+	if instanceMark == 0 || instanceMark >= 0 && strings.IndexByte(stem[instanceMark+1:], '@') >= 0 {
+		return fmt.Errorf("%w: invalid template or instance", ErrInvalidUnitName)
+	}
 	for index := 0; index < len(stem); {
 		character := stem[index]
 		switch {
 		case character == '@':
-			if !instanceMarkSeen && index == 0 {
+			if index != instanceMark {
 				return fmt.Errorf("%w: invalid template or instance", ErrInvalidUnitName)
 			}
-			instanceMarkSeen = true
 			index++
 		case character < utf8.RuneSelf:
 			if !unitNameByteIsSafe(character) {
@@ -215,6 +228,47 @@ func validateUnitName(value string) error {
 		}
 	}
 	return nil
+}
+
+func validateConcreteUnitName(name UnitName) error {
+	if err := validateUnitName(string(name)); err != nil {
+		return err
+	}
+	if classifyUnitName(name) == unitNameTemplate {
+		return fmt.Errorf("%w: template name requires an instance", ErrInvalidUnitName)
+	}
+	return nil
+}
+
+func validatePlainUnitName(name UnitName) error {
+	if err := validateUnitName(string(name)); err != nil {
+		return err
+	}
+	if classifyUnitName(name) != unitNamePlain {
+		return fmt.Errorf("%w: plain unit name required", ErrInvalidUnitName)
+	}
+	return nil
+}
+
+type unitNameForm uint8
+
+const (
+	unitNamePlain unitNameForm = iota
+	unitNameTemplate
+	unitNameInstance
+)
+
+func classifyUnitName(name UnitName) unitNameForm {
+	value := string(name)
+	stem := value[:strings.LastIndexByte(value, '.')]
+	instanceMark := strings.IndexByte(stem, '@')
+	if instanceMark < 0 {
+		return unitNamePlain
+	}
+	if instanceMark == len(stem)-1 {
+		return unitNameTemplate
+	}
+	return unitNameInstance
 }
 
 func validateSection(section Section) error {

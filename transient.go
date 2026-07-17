@@ -6,16 +6,23 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
+
+// MaxExtraFileDescriptors is systemd's per-service limit for descriptors
+// supplied through the ExtraFileDescriptors D-Bus property.
+const MaxExtraFileDescriptors = 768
 
 // ErrInvalidProperties reports an invalid transient-unit definition.
 var ErrInvalidProperties = errors.New("systemd: invalid transient properties")
 
 // FileDescriptor identifies one descriptor passed to a transient unit. The
-// caller retains ownership of Number unless an adapter documents otherwise.
+// caller always retains ownership of Number. Manager adapters must create a
+// bus-owned duplicate before StartTransient returns.
 type FileDescriptor struct {
 	Name   string
 	Number int
@@ -23,8 +30,8 @@ type FileDescriptor struct {
 
 // Validate checks the descriptor number and activation-safe name.
 func (descriptor FileDescriptor) Validate() error {
-	if descriptor.Number < 0 {
-		return fmt.Errorf("%w: negative file descriptor", ErrInvalidProperties)
+	if descriptor.Number < 0 || int64(descriptor.Number) > math.MaxInt32 {
+		return fmt.Errorf("%w: file descriptor is outside the D-Bus handle range", ErrInvalidProperties)
 	}
 	if !validFileDescriptorName(descriptor.Name) {
 		return fmt.Errorf("%w: invalid file descriptor name %q", ErrInvalidProperties, descriptor.Name)
@@ -85,15 +92,16 @@ func (policy RestartPolicy) Validate() error {
 // UnitProperties contains properties shared by transient services and scopes.
 // Pointer-valued limits distinguish an explicit zero from an omitted value.
 type UnitProperties struct {
-	Description            string
-	Slice                  UnitName
-	MemoryMaxBytes         *uint64
-	CPUQuotaPercent        *float64
-	FileDescriptorStoreMax *uint64
-	FileDescriptors        []FileDescriptor
-	After                  []UnitName
-	Wants                  []UnitName
-	Requires               []UnitName
+	Description string
+	Slice       UnitName
+	// MemoryMaxBytes omits the property when nil.
+	MemoryMaxBytes *uint64
+	// CPUQuotaPerSecond is the CPU time available during each wall-clock
+	// second. One second is 100%; values must be positive whole microseconds.
+	CPUQuotaPerSecond *time.Duration
+	After             []UnitName
+	Wants             []UnitName
+	Requires          []UnitName
 }
 
 // Validate checks common transient-unit properties.
@@ -102,22 +110,14 @@ func (properties UnitProperties) Validate() error {
 		return fmt.Errorf("%w: description: %v", ErrInvalidProperties, err)
 	}
 	if properties.Slice != "" {
-		if err := validateUnitName(string(properties.Slice)); err != nil || !strings.HasSuffix(string(properties.Slice), ".slice") {
+		if err := validatePlainUnitName(properties.Slice); err != nil || !strings.HasSuffix(string(properties.Slice), ".slice") {
 			return fmt.Errorf("%w: invalid slice %q", ErrInvalidProperties, properties.Slice)
 		}
 	}
-	if properties.CPUQuotaPercent != nil && (*properties.CPUQuotaPercent <= 0 || math.IsNaN(*properties.CPUQuotaPercent) || math.IsInf(*properties.CPUQuotaPercent, 0)) {
-		return fmt.Errorf("%w: CPU quota must be finite and positive", ErrInvalidProperties)
-	}
-	seenDescriptorNames := make(map[string]struct{}, len(properties.FileDescriptors))
-	for _, descriptor := range properties.FileDescriptors {
-		if err := descriptor.Validate(); err != nil {
-			return err
+	if properties.CPUQuotaPerSecond != nil {
+		if *properties.CPUQuotaPerSecond <= 0 || *properties.CPUQuotaPerSecond%time.Microsecond != 0 {
+			return fmt.Errorf("%w: CPU quota must be a positive whole number of microseconds per second", ErrInvalidProperties)
 		}
-		if _, exists := seenDescriptorNames[descriptor.Name]; exists {
-			return fmt.Errorf("%w: duplicate file descriptor name %q", ErrInvalidProperties, descriptor.Name)
-		}
-		seenDescriptorNames[descriptor.Name] = struct{}{}
 	}
 	for _, group := range []struct {
 		name   string
@@ -138,9 +138,7 @@ func (properties UnitProperties) Validate() error {
 func (properties UnitProperties) Clone() UnitProperties {
 	clone := properties
 	clone.MemoryMaxBytes = clonePointer(properties.MemoryMaxBytes)
-	clone.CPUQuotaPercent = clonePointer(properties.CPUQuotaPercent)
-	clone.FileDescriptorStoreMax = clonePointer(properties.FileDescriptorStoreMax)
-	clone.FileDescriptors = slices.Clone(properties.FileDescriptors)
+	clone.CPUQuotaPerSecond = clonePointer(properties.CPUQuotaPerSecond)
 	clone.After = slices.Clone(properties.After)
 	clone.Wants = slices.Clone(properties.Wants)
 	clone.Requires = slices.Clone(properties.Requires)
@@ -156,8 +154,11 @@ type ServiceProperties struct {
 	User             string
 	Group            string
 	Restart          RestartPolicy
-	TimeoutStart     time.Duration
-	TimeoutStop      time.Duration
+	// TimeoutStart and TimeoutStop distinguish omission from an explicit zero.
+	TimeoutStart           *time.Duration
+	TimeoutStop            *time.Duration
+	FileDescriptorStoreMax *uint32
+	FileDescriptors        []FileDescriptor
 }
 
 // Validate checks all transient service properties.
@@ -165,8 +166,8 @@ func (properties ServiceProperties) Validate() error {
 	if err := properties.UnitProperties.Validate(); err != nil {
 		return err
 	}
-	if len(properties.ExecStart) == 0 {
-		return fmt.Errorf("%w: ExecStart is required", ErrInvalidProperties)
+	if len(properties.ExecStart) != 1 {
+		return fmt.Errorf("%w: exactly one ExecStart is required", ErrInvalidProperties)
 	}
 	for index, command := range properties.ExecStart {
 		if err := command.Validate(); err != nil {
@@ -198,8 +199,29 @@ func (properties ServiceProperties) Validate() error {
 	if err := properties.Restart.Validate(); err != nil {
 		return err
 	}
-	if properties.TimeoutStart < 0 || properties.TimeoutStop < 0 {
-		return fmt.Errorf("%w: timeouts cannot be negative", ErrInvalidProperties)
+	for _, timeout := range []struct {
+		name  string
+		value *time.Duration
+	}{
+		{name: "start", value: properties.TimeoutStart},
+		{name: "stop", value: properties.TimeoutStop},
+	} {
+		if timeout.value != nil && (*timeout.value < 0 || *timeout.value%time.Microsecond != 0) {
+			return fmt.Errorf("%w: %s timeout must be a nonnegative whole number of microseconds", ErrInvalidProperties, timeout.name)
+		}
+	}
+	if len(properties.FileDescriptors) > MaxExtraFileDescriptors {
+		return fmt.Errorf("%w: at most %d extra file descriptors are supported", ErrInvalidProperties, MaxExtraFileDescriptors)
+	}
+	seenDescriptorNames := make(map[string]struct{}, len(properties.FileDescriptors))
+	for _, descriptor := range properties.FileDescriptors {
+		if err := descriptor.Validate(); err != nil {
+			return err
+		}
+		if _, exists := seenDescriptorNames[descriptor.Name]; exists {
+			return fmt.Errorf("%w: duplicate file descriptor name %q", ErrInvalidProperties, descriptor.Name)
+		}
+		seenDescriptorNames[descriptor.Name] = struct{}{}
 	}
 	return nil
 }
@@ -214,6 +236,10 @@ func (properties ServiceProperties) Clone() ServiceProperties {
 		clone.ExecStart[index].Args = slices.Clone(command.Args)
 	}
 	clone.Environment = maps.Clone(properties.Environment)
+	clone.TimeoutStart = clonePointer(properties.TimeoutStart)
+	clone.TimeoutStop = clonePointer(properties.TimeoutStop)
+	clone.FileDescriptorStoreMax = clonePointer(properties.FileDescriptorStoreMax)
+	clone.FileDescriptors = slices.Clone(properties.FileDescriptors)
 	return clone
 }
 
@@ -281,7 +307,7 @@ func NewTransientScope(name UnitName, properties ScopeProperties) (TransientUnit
 
 // Validate checks the unit name, kind, and all nested properties.
 func (unit TransientUnit) Validate() error {
-	if err := validateUnitName(string(unit.Name)); err != nil {
+	if err := validateConcreteUnitName(unit.Name); err != nil {
 		return fmt.Errorf("%w: name: %v", ErrInvalidProperties, err)
 	}
 	if (unit.Service == nil) == (unit.Scope == nil) {
@@ -316,7 +342,7 @@ func (unit TransientUnit) Clone() TransientUnit {
 func validateDependencies(values []UnitName) error {
 	seen := make(map[UnitName]struct{}, len(values))
 	for _, value := range values {
-		if err := validateUnitName(string(value)); err != nil {
+		if err := validateConcreteUnitName(value); err != nil {
 			return err
 		}
 		if _, exists := seen[value]; exists {
@@ -360,7 +386,47 @@ func validateOptionalIdentity(value string) error {
 	if value == "" {
 		return nil
 	}
-	return validatePropertyText(value, false)
+	if validNumericIdentity(value) {
+		return nil
+	}
+	if asciiDigits(value) || value[0] == '-' && asciiDigits(value[1:]) {
+		return errors.New("invalid numeric identity")
+	}
+	if strings.HasPrefix(value, " ") || strings.HasSuffix(value, " ") {
+		return errors.New("identity has surrounding spaces")
+	}
+	if !utf8.ValidString(value) {
+		return errors.New("identity is not valid UTF-8")
+	}
+	for _, character := range value {
+		if unicode.IsControl(character) {
+			return errors.New("identity contains a control character")
+		}
+	}
+	if strings.ContainsAny(value, ":/") || value == "." || value == ".." {
+		return errors.New("identity contains a reserved value or character")
+	}
+	return nil
+}
+
+func validNumericIdentity(value string) bool {
+	if !asciiDigits(value) || len(value) > 1 && value[0] == '0' {
+		return false
+	}
+	parsed, err := strconv.ParseUint(value, 10, 32)
+	return err == nil && parsed != math.MaxUint16 && parsed != math.MaxUint32
+}
+
+func asciiDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for index := range len(value) {
+		if !asciiDigit(value[index]) {
+			return false
+		}
+	}
+	return true
 }
 
 func validEnvironmentKey(value string) bool {
@@ -381,7 +447,7 @@ func validFileDescriptorName(value string) bool {
 	}
 	for index := 0; index < len(value); index++ {
 		character := value[index]
-		if !asciiLetter(character) && !asciiDigit(character) && !strings.ContainsRune("_.-", rune(character)) {
+		if character < ' ' || character >= 127 || character == ':' {
 			return false
 		}
 	}

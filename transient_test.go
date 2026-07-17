@@ -58,6 +58,7 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 	negative := -time.Second
 	zeroQuota := time.Duration(0)
 	subMicrosecondQuota := time.Nanosecond
+	subMicrosecondTimeout := time.Nanosecond
 
 	tests := map[string]func(*ServiceProperties){
 		"relative executable": func(value *ServiceProperties) { value.ExecStart[0].Path = "bin/true" },
@@ -70,6 +71,9 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 		"restart":             func(value *ServiceProperties) { value.Restart = "sometimes" },
 		"timeout start":       func(value *ServiceProperties) { value.TimeoutStart = &negative },
 		"timeout stop":        func(value *ServiceProperties) { value.TimeoutStop = &negative },
+		"fractional microsecond timeout": func(value *ServiceProperties) {
+			value.TimeoutStart = &subMicrosecondTimeout
+		},
 		"multiple ExecStart": func(value *ServiceProperties) {
 			value.ExecStart = append(value.ExecStart, ExecCommand{Path: "/bin/true", Args: []string{"true"}})
 		},
