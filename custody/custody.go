@@ -131,6 +131,10 @@ func (set *Set) Close() error {
 
 func duplicateDescriptors(operations Operations, descriptors []Descriptor) (*Set, error) {
 	duplicates := make([]Descriptor, 0, len(descriptors))
+	sources := make(map[int]struct{}, len(descriptors))
+	for _, descriptor := range descriptors {
+		sources[descriptor.Number] = struct{}{}
+	}
 	seen := make(map[int]struct{}, len(descriptors))
 	for _, descriptor := range descriptors {
 		number, err := operations.DuplicateCloexec(descriptor.Number)
@@ -139,6 +143,10 @@ func duplicateDescriptors(operations Operations, descriptors []Descriptor) (*Set
 		}
 		if number < 0 {
 			err = fmt.Errorf("%w: duplicator returned negative descriptor", ErrInvalidDescriptor)
+			return nil, errors.Join(err, closeDescriptors(operations, duplicates))
+		}
+		if _, isSource := sources[number]; isSource {
+			err = fmt.Errorf("%w: duplicator returned source descriptor %d", ErrInvalidDescriptor, number)
 			return nil, errors.Join(err, closeDescriptors(operations, duplicates))
 		}
 		if _, exists := seen[number]; exists {
