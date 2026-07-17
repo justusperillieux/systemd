@@ -142,9 +142,8 @@ func duplicateDescriptors(operations Operations, descriptors []Descriptor) (*Set
 			return nil, errors.Join(err, closeDescriptors(operations, duplicates))
 		}
 		if _, exists := seen[number]; exists {
-			closeErr := operations.Close(number)
 			err = fmt.Errorf("%w: duplicator returned descriptor %d more than once", ErrInvalidDescriptor, number)
-			return nil, errors.Join(err, closeErr, closeDescriptors(operations, duplicates))
+			return nil, errors.Join(err, closeDescriptors(operations, duplicates))
 		}
 		seen[number] = struct{}{}
 		duplicates = append(duplicates, Descriptor{Name: descriptor.Name, Number: number})
