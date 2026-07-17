@@ -97,6 +97,7 @@ func TestUnitNameConcreteContextRejectsTemplates(t *testing.T) {
 	for _, name := range []UnitName{
 		"demo.service",
 		"demo@blue.service",
+		"demo@blue@green.service",
 		"demo@blue.socket",
 		"demo@blue.target",
 		"demo@blue.timer",

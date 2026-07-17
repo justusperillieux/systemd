@@ -208,16 +208,13 @@ func validateUnitName(value string) error {
 	}
 	stem := value[:suffixStart]
 	instanceMark := strings.IndexByte(stem, '@')
-	if instanceMark == 0 || instanceMark >= 0 && strings.IndexByte(stem[instanceMark+1:], '@') >= 0 {
+	if instanceMark == 0 {
 		return fmt.Errorf("%w: invalid template or instance", ErrInvalidUnitName)
 	}
 	for index := 0; index < len(stem); {
 		character := stem[index]
 		switch {
 		case character == '@':
-			if index != instanceMark {
-				return fmt.Errorf("%w: invalid template or instance", ErrInvalidUnitName)
-			}
 			index++
 		case character < utf8.RuneSelf:
 			if !unitNameByteIsSafe(character) {
