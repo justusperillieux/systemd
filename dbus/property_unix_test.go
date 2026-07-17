@@ -1,0 +1,172 @@
+//go:build linux || darwin
+
+package dbus
+
+import (
+	"reflect"
+	"syscall"
+	"testing"
+	"time"
+
+	systemd "github.com/justusschock/go-systemd"
+)
+
+func TestEncodeTransientServiceUsesExactSystemdPropertyShapes(t *testing.T) {
+	t.Parallel()
+
+	read, write, err := pipeDescriptors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(read)
+	defer syscall.Close(write)
+
+	memory := uint64(0)
+	cpu := 1500 * time.Microsecond
+	startTimeout := time.Duration(0)
+	stopTimeout := 3 * time.Second
+	storeMax := uint32(0)
+	properties := systemd.ServiceProperties{
+		UnitProperties: systemd.UnitProperties{
+			Description:       "worker",
+			Slice:             "workload.slice",
+			MemoryMaxBytes:    &memory,
+			CPUQuotaPerSecond: &cpu,
+			After:             []systemd.UnitName{"network.target"},
+			Wants:             []systemd.UnitName{"metrics.service"},
+			Requires:          []systemd.UnitName{"database.service"},
+		},
+		ExecStart: []systemd.ExecCommand{{
+			Path: "/usr/bin/worker", Args: []string{"worker", "--serve"}, IgnoreFailure: true,
+		}},
+		Environment:            map[string]string{"Z_LAST": "z", "A_FIRST": "a"},
+		WorkingDirectory:       "/srv/worker",
+		User:                   "worker",
+		Group:                  "worker",
+		Restart:                systemd.RestartOnFailure,
+		TimeoutStart:           &startTimeout,
+		TimeoutStop:            &stopTimeout,
+		FileDescriptorStoreMax: &storeMax,
+		FileDescriptors:        []systemd.FileDescriptor{{Name: "http", Number: read}},
+	}
+	unit, err := systemd.NewTransientService("worker.service", properties)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	encoded, cleanup, err := encodeTransient(unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cleanup == nil {
+		t.Fatal("encodeTransient() returned nil cleanup")
+	}
+	wantWithoutFD := []Property{
+		{Name: "Description", Value: "worker"},
+		{Name: "Slice", Value: "workload.slice"},
+		{Name: "MemoryMax", Value: uint64(0)},
+		{Name: "CPUQuotaPerSecUSec", Value: uint64(1500)},
+		{Name: "After", Value: []string{"network.target"}},
+		{Name: "Wants", Value: []string{"metrics.service"}},
+		{Name: "Requires", Value: []string{"database.service"}},
+		{Name: "ExecStart", Value: []ExecCommand{{Path: "/usr/bin/worker", Args: []string{"worker", "--serve"}, IgnoreFailure: true}}},
+		{Name: "Environment", Value: []string{"A_FIRST=a", "Z_LAST=z"}},
+		{Name: "WorkingDirectory", Value: "/srv/worker"},
+		{Name: "User", Value: "worker"},
+		{Name: "Group", Value: "worker"},
+		{Name: "Restart", Value: "on-failure"},
+		{Name: "TimeoutStartUSec", Value: uint64(0)},
+		{Name: "TimeoutStopUSec", Value: uint64(3_000_000)},
+		{Name: "FileDescriptorStoreMax", Value: uint32(0)},
+	}
+	if len(encoded) != len(wantWithoutFD)+1 {
+		t.Fatalf("encoded properties = %#v", encoded)
+	}
+	if !reflect.DeepEqual(encoded[:len(wantWithoutFD)], wantWithoutFD) {
+		t.Fatalf("encoded properties = %#v, want prefix %#v", encoded, wantWithoutFD)
+	}
+	descriptors, ok := encoded[len(encoded)-1].Value.([]NamedFileDescriptor)
+	if encoded[len(encoded)-1].Name != "ExtraFileDescriptors" || !ok || len(descriptors) != 1 {
+		t.Fatalf("descriptor property = %#v", encoded[len(encoded)-1])
+	}
+	duplicate := int(descriptors[0].Descriptor)
+	if descriptors[0].Name != "http" || duplicate == read {
+		t.Fatalf("encoded descriptor = %#v, original %d", descriptors[0], read)
+	}
+	if err := descriptorOpen(duplicate); err != nil {
+		t.Fatalf("duplicate is not open before cleanup: %v", err)
+	}
+	if err := cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := descriptorOpen(duplicate); err == nil {
+		t.Fatal("duplicate remained open after cleanup")
+	}
+	if err := descriptorOpen(read); err != nil {
+		t.Fatalf("caller descriptor was closed: %v", err)
+	}
+	if err := cleanup(); err != nil {
+		t.Fatalf("second cleanup = %v", err)
+	}
+}
+
+func TestEncodeTransientScopeUsesUnsignedProcessIDs(t *testing.T) {
+	t.Parallel()
+
+	memory := uint64(2048)
+	unit, err := systemd.NewTransientScope("session.scope", systemd.ScopeProperties{
+		UnitProperties: systemd.UnitProperties{Description: "session", MemoryMaxBytes: &memory},
+		PIDs:           []int{1, 2147483647},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	properties, cleanup, err := encodeTransient(unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	want := []Property{
+		{Name: "Description", Value: "session"},
+		{Name: "MemoryMax", Value: uint64(2048)},
+		{Name: "PIDs", Value: []uint32{1, 2147483647}},
+	}
+	if !reflect.DeepEqual(properties, want) {
+		t.Fatalf("encodeTransient() = %#v, want %#v", properties, want)
+	}
+}
+
+func TestEncodeTransientOmitsUnsetOptionalProperties(t *testing.T) {
+	t.Parallel()
+
+	unit, err := systemd.NewTransientService("worker.service", systemd.ServiceProperties{
+		ExecStart: []systemd.ExecCommand{{Path: "/bin/true", Args: []string{"true"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	properties, cleanup, err := encodeTransient(unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	want := []Property{{
+		Name: "ExecStart", Value: []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}},
+	}}
+	if !reflect.DeepEqual(properties, want) {
+		t.Fatalf("encodeTransient() = %#v, want %#v", properties, want)
+	}
+}
+
+func pipeDescriptors() (int, int, error) {
+	var descriptors [2]int
+	if err := syscall.Pipe(descriptors[:]); err != nil {
+		return 0, 0, err
+	}
+	return descriptors[0], descriptors[1], nil
+}
+
+func descriptorOpen(descriptor int) error {
+	var status syscall.Stat_t
+	return syscall.Fstat(descriptor, &status)
+}
