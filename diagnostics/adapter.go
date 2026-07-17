@@ -410,7 +410,7 @@ func redactSecrets(text string) string {
 			break
 		}
 		start, prefixEnd := search+match[0], search+match[1]
-		if !validHeaderBoundary(text, start) {
+		if !validHeaderBoundary(text, start) || !validHeaderContext(text, start, prefixEnd) {
 			search = start + 1
 			continue
 		}
@@ -443,6 +443,30 @@ func validHeaderBoundary(text string, index int) bool {
 	default:
 		return false
 	}
+}
+
+func validHeaderContext(text string, start, prefixEnd int) bool {
+	separator := prefixEnd - 1
+	for separator >= start && (text[separator] == ' ' || text[separator] == '\t') {
+		separator--
+	}
+	if separator < start || text[separator] != '=' {
+		return true
+	}
+	if enclosingHeaderCloser(text, start) != 0 {
+		return true
+	}
+	for index := start - 1; index >= 0; index-- {
+		switch text[index] {
+		case '\r', '\n':
+			return true
+		case ' ', '\t':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func headerValueEnd(text string, start, prefixEnd int) int {
