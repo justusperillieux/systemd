@@ -165,6 +165,19 @@ func TestDuplicateClosesRepeatedResultOnlyOnce(t *testing.T) {
 	}
 }
 
+func TestDuplicateNeverTakesOwnershipOfAReportedSourceDescriptor(t *testing.T) {
+	t.Parallel()
+
+	operations := newFakeOperations(map[int]int{3: 3})
+	_, err := Duplicate(operations, []Descriptor{{Name: "source", Number: 3}})
+	if !errors.Is(err, ErrInvalidDescriptor) {
+		t.Fatalf("Duplicate() = %v, want ErrInvalidDescriptor", err)
+	}
+	if got := operations.closedDescriptors(); len(got) != 0 {
+		t.Fatalf("cleanup closed source descriptors = %v, want none", got)
+	}
+}
+
 func TestCloseAttemptsEveryDescriptorAndJoinsFailures(t *testing.T) {
 	t.Parallel()
 
