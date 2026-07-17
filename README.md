@@ -8,10 +8,10 @@ Module path: `github.com/justusschock/go-systemd`
 
 ## Installation
 
-Add the module to a Go 1.26 project:
+Add the module to a Go 1.22 or newer project:
 
 ```bash
-go get github.com/justusschock/go-systemd
+go get github.com/justusschock/go-systemd@v0.2.0
 ```
 
 The repository is private, so the Go tool must be authenticated for
@@ -93,7 +93,7 @@ Linux host integrations use platform syscalls. Portable contracts and unit rende
 
 Lifecycle transfer imports:
 
-- [`go-lifecycle`](https://github.com/justusschock/go-lifecycle)
+- [`go-lifecycle`](https://github.com/justusschock/go-lifecycle) `v0.2.0`
 
 Diagnostics is deliberately implemented as a neutral local DTO and reader boundary. Higher layers may translate its packs into another diagnostics abstraction without making this module depend on it.
 
