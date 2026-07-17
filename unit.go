@@ -246,6 +246,13 @@ func validateDirectiveValue(value string) error {
 	if strings.ContainsAny(value, "\x00\r\n") {
 		return fmt.Errorf("%w: value contains NUL or newline", ErrInvalidDirective)
 	}
+	trailingBackslashes := 0
+	for index := len(value) - 1; index >= 0 && value[index] == '\\'; index-- {
+		trailingBackslashes++
+	}
+	if trailingBackslashes%2 != 0 {
+		return fmt.Errorf("%w: value ends with a line-continuation backslash", ErrInvalidDirective)
+	}
 	return nil
 }
 
