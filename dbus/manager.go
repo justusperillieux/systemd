@@ -185,7 +185,31 @@ func (manager *managerImpl) StartTransient(ctx context.Context, unit systemd.Tra
 	if err := unit.Validate(); err != nil {
 		return systemd.Job{}, err
 	}
-	return systemd.Job{}, errors.New("systemd dbus: transient properties are not implemented")
+	properties, cleanup, err := encodeTransient(unit)
+	if err != nil {
+		return systemd.Job{}, err
+	}
+	reply, callErr := manager.bus.Call(ctx, MethodCall{
+		Path: managerPath, Interface: managerInterface, Member: "StartTransientUnit",
+		Arguments: []any{string(unit.Name), "fail", properties, []AuxiliaryUnit{}},
+	})
+	cleanupErr := cleanup()
+	if callErr != nil {
+		return systemd.Job{}, errors.Join(mapTransportError(callErr), cleanupErr)
+	}
+	path, err := replyObjectPath(reply)
+	if err != nil {
+		return systemd.Job{}, errors.Join(err, cleanupErr)
+	}
+	jobID, err := jobIDFromPath(path)
+	if err != nil {
+		return systemd.Job{}, errors.Join(err, cleanupErr)
+	}
+	job := systemd.Job{ID: jobID, Unit: unit.Name}
+	if err := manager.registerJob(job); err != nil {
+		return systemd.Job{}, errors.Join(err, cleanupErr)
+	}
+	return job, cleanupErr
 }
 
 func (manager *managerImpl) Wait(ctx context.Context, job systemd.Job) (systemd.JobResult, error) {
@@ -290,13 +314,20 @@ func (manager *managerImpl) startJob(ctx context.Context, member string, name sy
 		if err := job.Validate(); err != nil {
 			return errors.Join(ErrMalformedReply, err)
 		}
-		if _, exists := manager.jobs[job.ID]; exists {
-			return fmt.Errorf("%w: duplicate job ID %d", ErrMalformedReply, job.ID)
-		}
-		manager.jobs[job.ID] = name
-		return nil
+		return manager.registerJob(job)
 	})
 	return job, err
+}
+
+func (manager *managerImpl) registerJob(job systemd.Job) error {
+	if err := job.Validate(); err != nil {
+		return errors.Join(ErrMalformedReply, err)
+	}
+	if _, exists := manager.jobs[job.ID]; exists {
+		return fmt.Errorf("%w: duplicate job ID %d", ErrMalformedReply, job.ID)
+	}
+	manager.jobs[job.ID] = job.Unit
+	return nil
 }
 
 func (manager *managerImpl) dispatchSignals() {

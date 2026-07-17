@@ -3,6 +3,8 @@
 package dbus
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"syscall"
 	"testing"
@@ -10,6 +12,67 @@ import (
 
 	systemd "github.com/justusschock/go-systemd"
 )
+
+func TestStartTransientSendsFailModeAndCleansBusOwnedDescriptors(t *testing.T) {
+	read, write, err := pipeDescriptors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(read)
+	defer syscall.Close(write)
+	unit, err := systemd.NewTransientService("worker.service", systemd.ServiceProperties{
+		ExecStart:       []systemd.ExecCommand{{Path: "/bin/true", Args: []string{"true"}}},
+		FileDescriptors: []systemd.FileDescriptor{{Name: "ready", Number: read}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var duplicate int
+	bus := newFakeBus()
+	bus.call = func(_ context.Context, call MethodCall) ([]any, error) {
+		if call.Member != "StartTransientUnit" {
+			return nil, errors.New("unexpected method")
+		}
+		if len(call.Arguments) != 4 || call.Arguments[0] != "worker.service" || call.Arguments[1] != "fail" {
+			t.Fatalf("StartTransientUnit arguments = %#v", call.Arguments)
+		}
+		properties, ok := call.Arguments[2].([]Property)
+		if !ok {
+			t.Fatalf("properties = %T", call.Arguments[2])
+		}
+		if auxiliaries, ok := call.Arguments[3].([]AuxiliaryUnit); !ok || len(auxiliaries) != 0 {
+			t.Fatalf("auxiliary units = %#v", call.Arguments[3])
+		}
+		for _, property := range properties {
+			if property.Name == "ExtraFileDescriptors" {
+				descriptors := property.Value.([]NamedFileDescriptor)
+				duplicate = int(descriptors[0].Descriptor)
+			}
+		}
+		if duplicate == 0 || duplicate == read {
+			t.Fatalf("bus descriptor = %d, original %d", duplicate, read)
+		}
+		if err := descriptorOpen(duplicate); err != nil {
+			t.Fatalf("bus descriptor was closed during call: %v", err)
+		}
+		return []any{ObjectPath("/org/freedesktop/systemd1/job/7")}, nil
+	}
+	manager := newManagerForTest(t, bus)
+	job, err := manager.StartTransient(context.Background(), unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job != (systemd.Job{ID: 7, Unit: "worker.service"}) {
+		t.Fatalf("StartTransient() = %#v", job)
+	}
+	if err := descriptorOpen(duplicate); err == nil {
+		t.Fatal("bus-owned descriptor remained open after StartTransient returned")
+	}
+	if err := descriptorOpen(read); err != nil {
+		t.Fatalf("caller descriptor was closed: %v", err)
+	}
+}
 
 func TestEncodeTransientServiceUsesExactSystemdPropertyShapes(t *testing.T) {
 	t.Parallel()
