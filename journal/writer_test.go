@@ -218,6 +218,10 @@ func TestWriterRejectsEmptyEntryAndNilSink(t *testing.T) {
 	if _, err := NewWriter(nil); !errors.Is(err, ErrInvalidWriter) {
 		t.Fatalf("NewWriter(nil) = %v, want ErrInvalidWriter", err)
 	}
+	var typedNil *fakeWriter
+	if _, err := NewWriter(typedNil); !errors.Is(err, ErrInvalidWriter) {
+		t.Fatalf("NewWriter(typed nil) = %v, want ErrInvalidWriter", err)
+	}
 	writer, err := NewWriter(&fakeWriter{})
 	if err != nil {
 		t.Fatal(err)
@@ -287,6 +291,48 @@ func TestWriterCloseInterruptsBlockedSend(t *testing.T) {
 	}
 	if got := sink.closeCount(); got != 1 {
 		t.Fatalf("sink close calls = %d, want 1", got)
+	}
+}
+
+func TestWriterCloseSharesOneStoredResultWithEveryCaller(t *testing.T) {
+	t.Parallel()
+
+	want := errors.New("close failed")
+	sink := newBlockingCloseWriter(want)
+	defer sink.release()
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstResult := make(chan error, 1)
+	go func() { firstResult <- writer.Close() }()
+	sink.waitForClose(t)
+
+	secondResult := make(chan error, 1)
+	go func() { secondResult <- writer.Close() }()
+	var secondErr error
+	secondReturnedEarly := false
+	select {
+	case secondErr = <-secondResult:
+		secondReturnedEarly = true
+	case <-time.After(25 * time.Millisecond):
+	}
+	sink.release()
+	firstErr := waitForWriterResult(t, firstResult)
+	if !secondReturnedEarly {
+		secondErr = waitForWriterResult(t, secondResult)
+	}
+	if secondReturnedEarly {
+		t.Fatal("concurrent Close returned before the underlying close completed")
+	}
+	if !errors.Is(firstErr, want) || !errors.Is(secondErr, want) {
+		t.Fatalf("concurrent Close results = (%v, %v), want %v", firstErr, secondErr, want)
+	}
+	if err := writer.Close(); !errors.Is(err, want) {
+		t.Fatalf("repeated Close() = %v, want stored %v", err, want)
+	}
+	if got := sink.closeCount(); got != 1 {
+		t.Fatalf("underlying close calls = %d, want 1", got)
 	}
 }
 
@@ -390,6 +436,54 @@ func waitForWriterResult(t *testing.T, result <-chan error) error {
 		t.Fatal("journal operation did not return")
 		return nil
 	}
+}
+
+type blockingCloseWriter struct {
+	mu          sync.Mutex
+	started     chan struct{}
+	unblock     chan struct{}
+	startOnce   sync.Once
+	releaseOnce sync.Once
+	closeCalls  int
+	closeErr    error
+}
+
+func newBlockingCloseWriter(closeErr error) *blockingCloseWriter {
+	return &blockingCloseWriter{
+		started:  make(chan struct{}),
+		unblock:  make(chan struct{}),
+		closeErr: closeErr,
+	}
+}
+
+func (writer *blockingCloseWriter) Write(entry []byte) (int, error) { return len(entry), nil }
+
+func (writer *blockingCloseWriter) Close() error {
+	writer.mu.Lock()
+	writer.closeCalls++
+	writer.mu.Unlock()
+	writer.startOnce.Do(func() { close(writer.started) })
+	<-writer.unblock
+	return writer.closeErr
+}
+
+func (writer *blockingCloseWriter) release() {
+	writer.releaseOnce.Do(func() { close(writer.unblock) })
+}
+
+func (writer *blockingCloseWriter) waitForClose(t *testing.T) {
+	t.Helper()
+	select {
+	case <-writer.started:
+	case <-time.After(time.Second):
+		t.Fatal("underlying close did not start")
+	}
+}
+
+func (writer *blockingCloseWriter) closeCount() int {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	return writer.closeCalls
 }
 
 func (writer *fakeWriter) Write(datagram []byte) (int, error) {
