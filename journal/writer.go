@@ -16,8 +16,12 @@ const (
 	SocketPath = "/run/systemd/journal/socket"
 	// MaxFieldNameBytes follows the journal's field-name limit.
 	MaxFieldNameBytes = 64
-	// MaxEntryBytes is this package's defensive bound for one encoded entry.
-	MaxEntryBytes = 1 << 20
+	// MaxEntryBytes bounds the datagram-only subset to a transport-safe 64 KiB.
+	// Larger native entries require journald's sealed-memfd fallback, which this
+	// package does not implement.
+	MaxEntryBytes = 64 << 10
+	// SendBufferBytes is the best-effort Linux Unix-datagram write buffer size.
+	SendBufferBytes = 8 << 20
 	// MaxFieldValueBytes leaves room in MaxEntryBytes for a maximum-length
 	// field name and binary framing.
 	MaxFieldValueBytes = MaxEntryBytes - MaxFieldNameBytes - 10
@@ -45,14 +49,16 @@ type Field struct {
 // Writer emits exactly one datagram per entry and implements io.Writer by
 // encoding each write as a MESSAGE field.
 type Writer struct {
-	mu     sync.Mutex
-	writer io.Writer
-	closer io.Closer
-	closed bool
+	stateMu sync.Mutex
+	writeMu sync.Mutex
+	writer  io.Writer
+	closer  io.Closer
+	closed  bool
 }
 
 // NewWriter constructs a journal writer over an injected datagram writer. If
-// the writer also implements io.Closer, Writer owns and closes it.
+// the writer also implements io.Closer, Writer owns and closes it. Such a
+// Close must be safe concurrently with Write and interrupt a blocked Write.
 func NewWriter(writer io.Writer) (*Writer, error) {
 	if writer == nil {
 		return nil, ErrInvalidWriter
@@ -65,19 +71,24 @@ func NewWriter(writer io.Writer) (*Writer, error) {
 }
 
 // Send validates, encodes, and writes a structured journal entry. Field order
-// and repeated field names are preserved.
+// and repeated field names are preserved. Kernel transport and congestion
+// errors may still be returned for otherwise valid entries.
 func (writer *Writer) Send(fields ...Field) error {
 	entry, err := encodeEntry(fields)
 	if err != nil {
 		return err
 	}
 
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.writeMu.Lock()
+	defer writer.writeMu.Unlock()
+	writer.stateMu.Lock()
 	if writer.closed {
+		writer.stateMu.Unlock()
 		return io.ErrClosedPipe
 	}
-	written, writeErr := writer.writer.Write(entry)
+	sink := writer.writer
+	writer.stateMu.Unlock()
+	written, writeErr := sink.Write(entry)
 	if written != len(entry) {
 		return errors.Join(writeErr, io.ErrShortWrite)
 	}
@@ -97,16 +108,18 @@ func (writer *Writer) Close() error {
 	if writer == nil {
 		return nil
 	}
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.stateMu.Lock()
 	if writer.closed {
+		writer.stateMu.Unlock()
 		return nil
 	}
 	writer.closed = true
-	if writer.closer == nil {
+	closer := writer.closer
+	writer.stateMu.Unlock()
+	if closer == nil {
 		return nil
 	}
-	return writer.closer.Close()
+	return closer.Close()
 }
 
 func encodeEntry(fields []Field) ([]byte, error) {
