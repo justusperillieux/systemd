@@ -12,6 +12,7 @@ import (
 )
 
 // Harness provides isolated manager state for one conformance subtest.
+// Manager must return the same manager for the lifetime of the harness.
 type Harness interface {
 	Manager() systemd.Manager
 	ExistingUnit() systemd.UnitName
@@ -29,7 +30,7 @@ func TestManager(t *testing.T, factory Factory) {
 	t.Helper()
 
 	t.Run("reload and canceled context", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		if err := harness.Manager().Reload(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -41,7 +42,7 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("enable and disable", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		name := harness.ExistingUnit()
 		if err := harness.Manager().Enable(context.Background(), name); err != nil {
 			t.Fatal(err)
@@ -74,7 +75,7 @@ func TestManager(t *testing.T, factory Factory) {
 		}
 		for _, operation := range operations {
 			t.Run(operation.name, func(t *testing.T) {
-				harness := factory(t)
+				harness := newHarness(t, factory)
 				job, err := operation.run(harness.Manager(), context.Background(), harness.ExistingUnit())
 				if err != nil {
 					t.Fatal(err)
@@ -85,7 +86,7 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("state and absent unit", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		state, err := harness.Manager().State(context.Background(), harness.ExistingUnit())
 		if err != nil {
 			t.Fatal(err)
@@ -99,7 +100,7 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("transient name conflict is explicit", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		unit := harness.TransientUnit()
 		_, err := harness.Manager().StartTransient(context.Background(), unit)
 		if err != nil {
@@ -120,7 +121,7 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("wait cancellation does not consume completion", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		manager := harness.Manager()
 		job, err := manager.Start(context.Background(), harness.ExistingUnit(), systemd.JobModeReplace)
 		if err != nil {
@@ -139,7 +140,7 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("concurrent waiters share completion", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		manager := harness.Manager()
 		job, err := manager.Start(context.Background(), harness.ExistingUnit(), systemd.JobModeReplace)
 		if err != nil {
@@ -174,12 +175,16 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("already canceled operations have no side effects", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		manager := harness.Manager()
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		name := harness.ExistingUnit()
 		unit := harness.TransientUnit()
+		stateBefore, err := manager.State(context.Background(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
 		checks := []struct {
 			name string
 			run  func() error
@@ -194,15 +199,31 @@ func TestManager(t *testing.T, factory Factory) {
 		}
 		for _, check := range checks {
 			t.Run(check.name, func(t *testing.T) {
+				enabledBefore := harness.Enabled(name)
 				if err := check.run(); !errors.Is(err, context.Canceled) {
 					t.Fatalf("operation = %v, want %v", err, context.Canceled)
 				}
+				if got := harness.Enabled(name); got != enabledBefore {
+					t.Fatalf("operation changed enabled state from %t to %t", enabledBefore, got)
+				}
+				stateAfter, err := manager.State(context.Background(), name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if stateAfter != stateBefore {
+					t.Fatalf("operation changed unit state from %#v to %#v", stateBefore, stateAfter)
+				}
 			})
 		}
+		job, err := manager.StartTransient(context.Background(), unit)
+		if err != nil {
+			t.Fatalf("StartTransient(after canceled operation) = %v", err)
+		}
+		assertDone(t, manager, job)
 	})
 
 	t.Run("missing units and invalid job modes are stable", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		manager := harness.Manager()
 		for _, operation := range []func() error{
 			func() error {
@@ -228,7 +249,7 @@ func TestManager(t *testing.T, factory Factory) {
 	})
 
 	t.Run("close is idempotent and terminal", func(t *testing.T) {
-		harness := factory(t)
+		harness := newHarness(t, factory)
 		manager := harness.Manager()
 		job, err := manager.Start(context.Background(), harness.ExistingUnit(), systemd.JobModeReplace)
 		if err != nil {
@@ -247,6 +268,18 @@ func TestManager(t *testing.T, factory Factory) {
 			t.Fatalf("Wait(after Close) = %v, want %v", err, systemd.ErrManagerClosed)
 		}
 	})
+}
+
+func newHarness(t *testing.T, factory Factory) Harness {
+	t.Helper()
+	harness := factory(t)
+	manager := harness.Manager()
+	t.Cleanup(func() {
+		if err := manager.Close(); err != nil {
+			t.Errorf("Close() = %v", err)
+		}
+	})
+	return harness
 }
 
 func assertDone(t *testing.T, manager systemd.Manager, job systemd.Job) systemd.JobResult {
