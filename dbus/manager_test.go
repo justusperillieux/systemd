@@ -3,6 +3,7 @@ package dbus
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"runtime"
 	"sync"
@@ -13,6 +14,48 @@ import (
 )
 
 func TestNewSubscribesToJobCompletionAndOwnsConnection(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus()
+	manager, err := NewWithBus(bus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMatch := SignalMatch{
+		Path:      managerPath,
+		Interface: managerInterface,
+		Member:    "JobRemoved",
+	}
+	if got := bus.matches(); !reflect.DeepEqual(got, []SignalMatch{wantMatch}) {
+		t.Fatalf("signal matches = %#v, want %#v", got, []SignalMatch{wantMatch})
+	}
+	if got := bus.calls(); !reflect.DeepEqual(got, []MethodCall{{
+		Path: managerPath, Interface: managerInterface, Member: "Subscribe",
+	}}) {
+		t.Fatalf("constructor calls = %#v", got)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatalf("second Close() = %v", err)
+	}
+	if got := bus.subscription.closeCalls(); got != 1 {
+		t.Fatalf("subscription close calls = %d, want 1", got)
+	}
+	if got := bus.closeCalls(); got != 1 {
+		t.Fatalf("bus close calls = %d, want 1", got)
+	}
+	wantCalls := []MethodCall{
+		{Path: managerPath, Interface: managerInterface, Member: "Subscribe"},
+		{Path: managerPath, Interface: managerInterface, Member: "Unsubscribe"},
+	}
+	if got := bus.calls(); !reflect.DeepEqual(got, wantCalls) {
+		t.Fatalf("lifecycle calls = %#v, want %#v", got, wantCalls)
+	}
+}
+
+func TestNewUsesConnector(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("system bus connector is Linux-only")
@@ -27,42 +70,20 @@ func TestNewSubscribesToJobCompletionAndOwnsConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer manager.Close()
 	if connectCalls != 1 {
 		t.Fatalf("connector calls = %d, want 1", connectCalls)
-	}
-	wantMatch := SignalMatch{
-		Path:      managerPath,
-		Interface: managerInterface,
-		Member:    "JobRemoved",
-	}
-	if got := bus.matches(); !reflect.DeepEqual(got, []SignalMatch{wantMatch}) {
-		t.Fatalf("signal matches = %#v, want %#v", got, []SignalMatch{wantMatch})
-	}
-	if err := manager.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.Close(); err != nil {
-		t.Fatalf("second Close() = %v", err)
-	}
-	if got := bus.subscription.closeCalls(); got != 1 {
-		t.Fatalf("subscription close calls = %d, want 1", got)
-	}
-	if got := bus.closeCalls(); got != 1 {
-		t.Fatalf("bus close calls = %d, want 1", got)
 	}
 }
 
 func TestNewClosesConnectionWhenSubscriptionFails(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "linux" {
-		t.Skip("system bus connector is Linux-only")
-	}
 
 	want := errors.New("subscribe failed")
 	bus := newFakeBus()
 	bus.subscribeErr = want
-	if _, err := New(func() (Bus, error) { return bus, nil }); !errors.Is(err, want) {
-		t.Fatalf("New() = %v, want %v", err, want)
+	if _, err := NewWithBus(bus); !errors.Is(err, want) {
+		t.Fatalf("NewWithBus() = %v, want %v", err, want)
 	}
 	if got := bus.closeCalls(); got != 1 {
 		t.Fatalf("bus close calls = %d, want 1", got)
@@ -115,6 +136,7 @@ func TestManagerMapsPortableOperationsToSystemdMethods(t *testing.T) {
 	}
 
 	want := []MethodCall{
+		{Path: managerPath, Interface: managerInterface, Member: "Subscribe"},
 		{Path: managerPath, Interface: managerInterface, Member: "Reload"},
 		{Path: managerPath, Interface: managerInterface, Member: "EnableUnitFiles", Arguments: []any{[]string{"demo.service"}, false, false}},
 		{Path: managerPath, Interface: managerInterface, Member: "DisableUnitFiles", Arguments: []any{[]string{"demo.service"}, false}},
@@ -161,6 +183,7 @@ func TestManagerStateReadsUnitProperties(t *testing.T) {
 		t.Fatalf("State() = %#v, want %#v", state, want)
 	}
 	wantCalls := []MethodCall{
+		{Path: managerPath, Interface: managerInterface, Member: "Subscribe"},
 		{Path: managerPath, Interface: managerInterface, Member: "GetUnit", Arguments: []any{"demo.service"}},
 		{Path: "/org/freedesktop/systemd1/unit/demo_2eservice", Interface: propertiesInterface, Member: "GetAll", Arguments: []any{unitInterface}},
 	}
@@ -237,6 +260,50 @@ func TestWaitMatchesOnlyTheRequestedJobAndRetainsResults(t *testing.T) {
 	}
 }
 
+func TestWaitRejectsJobRemovedWithMismatchedObjectPath(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus()
+	var next uint32
+	bus.call = func(_ context.Context, call MethodCall) ([]any, error) {
+		if call.Member != "StartUnit" {
+			return nil, errors.New("unexpected method")
+		}
+		next++
+		return []any{ObjectPath(fmt.Sprintf("/org/freedesktop/systemd1/job/%d", next))}, nil
+	}
+	portable := newManagerForTest(t, bus)
+	first, err := portable.Start(context.Background(), "first.service", systemd.JobModeReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := portable.Start(context.Background(), "second.service", systemd.JobModeReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bus.emit(Signal{
+		Path: managerPath, Interface: managerInterface, Member: "JobRemoved",
+		Body: []any{first.ID, ObjectPath("/org/freedesktop/systemd1/job/2"), "first.service", "done"},
+	})
+	bus.emit(Signal{
+		Path: managerPath, Interface: managerInterface, Member: "JobRemoved",
+		Body: []any{second.ID, ObjectPath("/org/freedesktop/systemd1/job/2"), "second.service", "done"},
+	})
+	waitWithDeadline(t, portable, second)
+	manager := portable.(*managerImpl)
+	manager.mu.Lock()
+	_, completed := manager.results[first.ID]
+	manager.mu.Unlock()
+	if completed {
+		t.Fatal("mismatched object path completed the first job")
+	}
+	bus.emit(Signal{
+		Path: managerPath, Interface: managerInterface, Member: "JobRemoved",
+		Body: []any{first.ID, ObjectPath("/org/freedesktop/systemd1/job/1"), "first.service", "done"},
+	})
+	waitWithDeadline(t, portable, first)
+}
+
 func TestCanceledContextPrecedesValidationClosedStateAndTransport(t *testing.T) {
 	t.Parallel()
 
@@ -245,12 +312,13 @@ func TestCanceledContextPrecedesValidationClosedStateAndTransport(t *testing.T) 
 	if err := manager.Close(); err != nil {
 		t.Fatal(err)
 	}
+	baselineCalls := len(bus.calls())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := manager.Start(ctx, "invalid", ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Start() = %v, want %v", err, context.Canceled)
 	}
-	if got := bus.calls(); len(got) != 0 {
+	if got := bus.calls(); len(got) != baselineCalls {
 		t.Fatalf("canceled operation made calls: %#v", got)
 	}
 }
@@ -343,6 +411,9 @@ func (bus *fakeBus) Call(ctx context.Context, call MethodCall) ([]any, error) {
 	bus.recordedCalls = append(bus.recordedCalls, cloneMethodCall(call))
 	callback := bus.call
 	bus.mu.Unlock()
+	if call.Member == "Subscribe" || call.Member == "Unsubscribe" {
+		return nil, nil
+	}
 	if callback == nil {
 		return nil, nil
 	}

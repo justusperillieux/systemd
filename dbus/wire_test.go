@@ -190,6 +190,16 @@ func TestGodBusErrorPreservesNameAndCause(t *testing.T) {
 	}
 }
 
+func TestUnknownObjectMapsToUnitNotFound(t *testing.T) {
+	t.Parallel()
+
+	cause := errors.New("object vanished")
+	err := newNamedDBusError("org.freedesktop.DBus.Error.UnknownObject", cause)
+	if mapped := mapTransportError(err); !errors.Is(mapped, systemd.ErrUnitNotFound) || !errors.Is(mapped, cause) {
+		t.Fatalf("mapTransportError() = %v", mapped)
+	}
+}
+
 type fakeGodConnection struct {
 	mu              sync.Mutex
 	callReply       *godbus.Call
