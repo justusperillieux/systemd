@@ -55,6 +55,15 @@ func NewWithBus(bus Bus) (systemd.Manager, error) {
 		}
 		return nil, errors.Join(ErrMalformedReply, closeErr)
 	}
+	reply, subscribeErr := bus.Call(context.Background(), MethodCall{
+		Path: managerPath, Interface: managerInterface, Member: "Subscribe",
+	})
+	if subscribeErr != nil || len(reply) != 0 {
+		if subscribeErr == nil {
+			subscribeErr = ErrMalformedReply
+		}
+		return nil, errors.Join(mapTransportError(subscribeErr), subscription.Close(), bus.Close())
+	}
 	manager := &managerImpl{
 		bus:           bus,
 		subscription:  subscription,
@@ -81,10 +90,13 @@ func (manager *managerImpl) Close() error {
 		manager.mu.Unlock()
 
 		close(manager.stopSignals)
+		_, unsubscribeErr := manager.bus.Call(context.Background(), MethodCall{
+			Path: managerPath, Interface: managerInterface, Member: "Unsubscribe",
+		})
 		subscriptionErr := manager.subscription.Close()
 		busErr := manager.bus.Close()
 		<-manager.signalDone
-		manager.closeErr = errors.Join(subscriptionErr, busErr)
+		manager.closeErr = errors.Join(unsubscribeErr, subscriptionErr, busErr)
 	})
 	return manager.closeErr
 }
@@ -353,6 +365,14 @@ func (manager *managerImpl) handleSignal(signal Signal) {
 	if !ok {
 		return
 	}
+	jobPath, ok := signal.Body[1].(ObjectPath)
+	if !ok {
+		return
+	}
+	pathJobID, err := jobIDFromPath(jobPath)
+	if err != nil || pathJobID != jobID {
+		return
+	}
 	unit, ok := signal.Body[2].(string)
 	if !ok {
 		return
@@ -455,7 +475,7 @@ func mapTransportError(err error) error {
 	}
 	if named, ok := err.(namedError); ok {
 		switch named.DBusErrorName() {
-		case "org.freedesktop.systemd1.NoSuchUnit", "org.freedesktop.systemd1.LoadFailed":
+		case "org.freedesktop.systemd1.NoSuchUnit", "org.freedesktop.systemd1.LoadFailed", "org.freedesktop.DBus.Error.UnknownObject":
 			return errors.Join(systemd.ErrUnitNotFound, err)
 		case "org.freedesktop.systemd1.UnitExists", "org.freedesktop.systemd1.UnitAlreadyExists":
 			return errors.Join(systemd.ErrUnitExists, err)

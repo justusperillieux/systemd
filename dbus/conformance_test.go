@@ -120,6 +120,8 @@ func (bus *conformanceBus) Call(ctx context.Context, call MethodCall) ([]any, er
 		return nil, errors.New("bus closed")
 	}
 	switch call.Member {
+	case "Subscribe", "Unsubscribe":
+		return nil, nil
 	case "Reload":
 		bus.reloadCalls++
 		return nil, nil

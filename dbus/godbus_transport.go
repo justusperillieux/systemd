@@ -55,6 +55,7 @@ func (bus *godBus) Subscribe(match SignalMatch) (Subscription, <-chan Signal, er
 		return nil, nil, fmt.Errorf("%w: invalid signal match", ErrMalformedReply)
 	}
 	options := []godbus.MatchOption{
+		godbus.WithMatchSender(systemdDestination),
 		godbus.WithMatchObjectPath(godbus.ObjectPath(match.Path)),
 		godbus.WithMatchInterface(match.Interface),
 		godbus.WithMatchMember(match.Member),
