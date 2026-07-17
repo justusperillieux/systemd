@@ -111,6 +111,9 @@ func New(dialer Dialer, environment Environment) (*Client, error) {
 	if dialErr != nil {
 		return nil, errors.Join(dialErr, unsetErr)
 	}
+	if datagram == nil {
+		return nil, errors.Join(ErrInvalidClient, unsetErr)
+	}
 	if unsetErr != nil {
 		return nil, errors.Join(unsetErr, datagram.Close())
 	}
