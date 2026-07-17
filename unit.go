@@ -250,6 +250,21 @@ func validatePlainUnitName(name UnitName) error {
 	return nil
 }
 
+func validateSliceUnitName(name UnitName) error {
+	if err := validatePlainUnitName(name); err != nil {
+		return err
+	}
+	value := string(name)
+	if value == "-.slice" {
+		return nil
+	}
+	stem, found := strings.CutSuffix(value, ".slice")
+	if !found || strings.HasPrefix(stem, "-") || strings.HasSuffix(stem, "-") || strings.Contains(stem, "--") {
+		return fmt.Errorf("%w: invalid slice hierarchy", ErrInvalidUnitName)
+	}
+	return nil
+}
+
 type unitNameForm uint8
 
 const (

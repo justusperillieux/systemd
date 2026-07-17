@@ -110,7 +110,7 @@ func (properties UnitProperties) Validate() error {
 		return fmt.Errorf("%w: description: %v", ErrInvalidProperties, err)
 	}
 	if properties.Slice != "" {
-		if err := validatePlainUnitName(properties.Slice); err != nil || !strings.HasSuffix(string(properties.Slice), ".slice") {
+		if err := validateSliceUnitName(properties.Slice); err != nil {
 			return fmt.Errorf("%w: invalid slice %q", ErrInvalidProperties, properties.Slice)
 		}
 	}
@@ -213,15 +213,10 @@ func (properties ServiceProperties) Validate() error {
 	if len(properties.FileDescriptors) > MaxExtraFileDescriptors {
 		return fmt.Errorf("%w: at most %d extra file descriptors are supported", ErrInvalidProperties, MaxExtraFileDescriptors)
 	}
-	seenDescriptorNames := make(map[string]struct{}, len(properties.FileDescriptors))
 	for _, descriptor := range properties.FileDescriptors {
 		if err := descriptor.Validate(); err != nil {
 			return err
 		}
-		if _, exists := seenDescriptorNames[descriptor.Name]; exists {
-			return fmt.Errorf("%w: duplicate file descriptor name %q", ErrInvalidProperties, descriptor.Name)
-		}
-		seenDescriptorNames[descriptor.Name] = struct{}{}
 	}
 	return nil
 }
