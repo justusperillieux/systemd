@@ -59,12 +59,7 @@ const (
 )
 
 func (state LoadState) validate() error {
-	switch state {
-	case LoadStateStub, LoadStateLoaded, LoadStateNotFound, LoadStateBadSetting, LoadStateError, LoadStateMerged, LoadStateMasked:
-		return nil
-	default:
-		return fmt.Errorf("unknown load state %q", state)
-	}
+	return validateStateLabel(string(state))
 }
 
 // ActiveState describes the high-level runtime state of a unit.
@@ -82,13 +77,7 @@ const (
 )
 
 func (state ActiveState) validate() error {
-	switch state {
-	case ActiveStateActive, ActiveStateReloading, ActiveStateInactive, ActiveStateFailed,
-		ActiveStateActivating, ActiveStateDeactivating, ActiveStateMaintenance, ActiveStateRefreshing:
-		return nil
-	default:
-		return fmt.Errorf("unknown active state %q", state)
-	}
+	return validateStateLabel(string(state))
 }
 
 // UnitState is a transport-neutral snapshot of one unit's state.
@@ -153,14 +142,7 @@ const (
 )
 
 func (outcome JobOutcome) validate() error {
-	switch outcome {
-	case JobOutcomeDone, JobOutcomeCanceled, JobOutcomeTimeout, JobOutcomeFailed, JobOutcomeDependency,
-		JobOutcomeSkipped, JobOutcomeInvalid, JobOutcomeAssert, JobOutcomeUnsupported, JobOutcomeCollected,
-		JobOutcomeOnce, JobOutcomeFrozen, JobOutcomeConcurrency:
-		return nil
-	default:
-		return fmt.Errorf("unknown outcome %q", outcome)
-	}
+	return validateStateLabel(string(outcome))
 }
 
 // JobResult reports the terminal outcome of one job.
