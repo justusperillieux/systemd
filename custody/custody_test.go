@@ -152,6 +152,19 @@ func TestDuplicateJoinsPartialCleanupFailure(t *testing.T) {
 	}
 }
 
+func TestDuplicateClosesRepeatedResultOnlyOnce(t *testing.T) {
+	t.Parallel()
+
+	operations := newFakeOperations(map[int]int{3: 30, 4: 30})
+	_, err := Duplicate(operations, []Descriptor{{Name: "first", Number: 3}, {Name: "second", Number: 4}})
+	if !errors.Is(err, ErrInvalidDescriptor) {
+		t.Fatalf("Duplicate() = %v, want ErrInvalidDescriptor", err)
+	}
+	if got := operations.closedDescriptors(); !reflect.DeepEqual(got, []int{30}) {
+		t.Fatalf("cleanup closed descriptors = %v, want [30] exactly once", got)
+	}
+}
+
 func TestCloseAttemptsEveryDescriptorAndJoinsFailures(t *testing.T) {
 	t.Parallel()
 
