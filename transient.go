@@ -233,8 +233,8 @@ func (properties ScopeProperties) Validate() error {
 	}
 	seen := make(map[int]struct{}, len(properties.PIDs))
 	for _, processID := range properties.PIDs {
-		if processID <= 0 {
-			return fmt.Errorf("%w: PID must be positive", ErrInvalidProperties)
+		if processID <= 0 || int64(processID) > math.MaxInt32 {
+			return fmt.Errorf("%w: PID must be in the Linux pid_t range", ErrInvalidProperties)
 		}
 		if _, exists := seen[processID]; exists {
 			return fmt.Errorf("%w: duplicate PID %d", ErrInvalidProperties, processID)
