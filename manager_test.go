@@ -72,10 +72,12 @@ func TestUnitStateValidation(t *testing.T) {
 	}
 
 	tests := map[string]UnitState{
-		"name":   {Name: UnitName("unsafe"), Load: LoadStateLoaded, Active: ActiveStateActive, Sub: "running"},
-		"load":   {Name: valid.Name, Load: "", Active: valid.Active, Sub: valid.Sub},
-		"active": {Name: valid.Name, Load: valid.Load, Active: "bad\nstate", Sub: valid.Sub},
-		"sub":    {Name: valid.Name, Load: valid.Load, Active: valid.Active, Sub: "bad\nstate"},
+		"name":                 {Name: UnitName("unsafe"), Load: LoadStateLoaded, Active: ActiveStateActive, Sub: "running"},
+		"template name":        {Name: UnitName("demo@.service"), Load: valid.Load, Active: valid.Active, Sub: valid.Sub},
+		"unsupported instance": {Name: UnitName("demo@blue.scope"), Load: valid.Load, Active: valid.Active, Sub: valid.Sub},
+		"load":                 {Name: valid.Name, Load: "", Active: valid.Active, Sub: valid.Sub},
+		"active":               {Name: valid.Name, Load: valid.Load, Active: "bad\nstate", Sub: valid.Sub},
+		"sub":                  {Name: valid.Name, Load: valid.Load, Active: valid.Active, Sub: "bad\nstate"},
 	}
 	for name, state := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -94,7 +96,12 @@ func TestJobAndResultValidation(t *testing.T) {
 	if err := job.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, invalid := range []Job{{}, {ID: 42, Unit: UnitName("invalid")}} {
+	for _, invalid := range []Job{
+		{},
+		{ID: 42, Unit: UnitName("invalid")},
+		{ID: 42, Unit: UnitName("demo@.service")},
+		{ID: 42, Unit: UnitName("demo@blue.scope")},
+	} {
 		if err := invalid.Validate(); !errors.Is(err, ErrInvalidJob) {
 			t.Fatalf("Job(%#v).Validate() = %v, want %v", invalid, err, ErrInvalidJob)
 		}

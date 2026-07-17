@@ -281,6 +281,7 @@ func TestTransientUnitRequiresMatchingSingleKind(t *testing.T) {
 		"invalid name":     {Name: UnitName("invalid"), Service: &service},
 		"service template": {Name: UnitName("demo@.service"), Service: &service},
 		"scope template":   {Name: UnitName("demo@.scope"), Scope: &scope},
+		"scope instance":   {Name: UnitName("demo@blue.scope"), Scope: &scope},
 	}
 	for name, unit := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -295,6 +296,9 @@ func TestTransientUnitRequiresMatchingSingleKind(t *testing.T) {
 	}
 	if _, err := NewTransientScope(UnitName("demo.service"), scope); !errors.Is(err, ErrInvalidProperties) {
 		t.Fatalf("NewTransientScope() = %v, want %v", err, ErrInvalidProperties)
+	}
+	if _, err := NewTransientScope(UnitName("demo@blue.scope"), scope); !errors.Is(err, ErrInvalidProperties) {
+		t.Fatalf("NewTransientScope(instance) = %v, want %v", err, ErrInvalidProperties)
 	}
 }
 

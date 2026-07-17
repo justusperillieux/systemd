@@ -94,13 +94,30 @@ func TestNewUnitNameEnforcesSystemdByteLimit(t *testing.T) {
 func TestUnitNameConcreteContextRejectsTemplates(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []UnitName{"demo.service", "demo@blue.service"} {
+	for _, name := range []UnitName{
+		"demo.service",
+		"demo@blue.service",
+		"demo@blue.socket",
+		"demo@blue.target",
+		"demo@blue.timer",
+		"demo@blue.path",
+	} {
 		if err := name.ValidateConcrete(); err != nil {
 			t.Fatalf("ValidateConcrete(%q) = %v", name, err)
 		}
 	}
-	if err := UnitName("demo@.service").ValidateConcrete(); !errors.Is(err, ErrInvalidUnitName) {
-		t.Fatalf("ValidateConcrete(template) = %v, want %v", err, ErrInvalidUnitName)
+	for _, name := range []UnitName{
+		"demo@.service",
+		"demo@blue.device",
+		"demo@blue.mount",
+		"demo@blue.automount",
+		"demo@blue.swap",
+		"demo@blue.slice",
+		"demo@blue.scope",
+	} {
+		if err := name.ValidateConcrete(); !errors.Is(err, ErrInvalidUnitName) {
+			t.Fatalf("ValidateConcrete(%q) = %v, want %v", name, err, ErrInvalidUnitName)
+		}
 	}
 }
 
