@@ -122,6 +122,97 @@ func TestFromEnvironmentMatchingPIDWithoutFDsReturnsEmpty(t *testing.T) {
 	}
 }
 
+func TestFromEnvironmentIgnoresNamesWithoutDescriptors(t *testing.T) {
+	t.Parallel()
+
+	environment := newFakeEnvironment(map[string]string{
+		"LISTEN_PID":     "4711",
+		"LISTEN_FDNAMES": "api",
+	})
+	operations := newFakeOperations(nil)
+	listeners, err := FromEnvironment(environment, 4711, operations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listeners.Close() })
+	if listeners.Len() != 0 {
+		t.Fatalf("Len() = %d, want 0", listeners.Len())
+	}
+	if got := operations.duplicatedDescriptors(); len(got) != 0 {
+		t.Fatalf("duplicated descriptors = %v, want none", got)
+	}
+}
+
+func TestFromEnvironmentAcceptsEmptyDescriptorNames(t *testing.T) {
+	t.Parallel()
+
+	environment := newFakeEnvironment(map[string]string{
+		"LISTEN_PID":     "4711",
+		"LISTEN_FDS":     "2",
+		"LISTEN_FDNAMES": "api:",
+	})
+	listeners, err := FromEnvironment(environment, 4711, newFakeOperations(map[int]int{3: 30, 4: 40}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listeners.Close() })
+	want := []custody.Descriptor{{Name: "api", Number: 30}, {Name: "", Number: 40}}
+	if got := listeners.Descriptors(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Descriptors() = %#v, want %#v", got, want)
+	}
+}
+
+func TestFromEnvironmentWithIdentityValidatesPIDFDID(t *testing.T) {
+	t.Parallel()
+
+	currentID := uint64(9001)
+	identity := ProcessIdentity{ProcessID: 4711, PIDFDID: &currentID}
+	tests := []struct {
+		name          string
+		pidfdID       string
+		wantLength    int
+		wantErr       error
+		wantDuplicate bool
+	}{
+		{name: "matching", pidfdID: "9001", wantLength: 1, wantDuplicate: true},
+		{name: "mismatched", pidfdID: "9002"},
+		{name: "malformed", pidfdID: "not-an-inode", wantErr: ErrInvalidEnvironment},
+	}
+	for _, test := range tests {
+		test := test
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			environment := newFakeEnvironment(map[string]string{
+				"LISTEN_PID":     "4711",
+				"LISTEN_PIDFDID": test.pidfdID,
+				"LISTEN_FDS":     "1",
+				"LISTEN_FDNAMES": "api",
+			})
+			operations := newFakeOperations(map[int]int{3: 30})
+			listeners, err := FromEnvironmentWithIdentity(environment, identity, operations)
+			if !errors.Is(err, test.wantErr) {
+				t.Fatalf("FromEnvironmentWithIdentity() = %v, want %v", err, test.wantErr)
+			}
+			if listeners != nil {
+				t.Cleanup(func() { _ = listeners.Close() })
+				if listeners.Len() != test.wantLength {
+					t.Fatalf("Len() = %d, want %d", listeners.Len(), test.wantLength)
+				}
+			}
+			wantCalls := 0
+			if test.wantDuplicate {
+				wantCalls = 1
+			}
+			if got := len(operations.duplicatedDescriptors()); got != wantCalls {
+				t.Fatalf("duplicate calls = %d, want %d", got, wantCalls)
+			}
+			if got := environment.unsetKeys(); !reflect.DeepEqual(got, listenEnvironmentKeys) {
+				t.Fatalf("unset keys = %q, want %q", got, listenEnvironmentKeys)
+			}
+		})
+	}
+}
+
 func TestFromEnvironmentStrictlyValidatesPIDCountAndNames(t *testing.T) {
 	t.Parallel()
 
@@ -137,10 +228,8 @@ func TestFromEnvironmentStrictlyValidatesPIDCountAndNames(t *testing.T) {
 		{name: "negative count", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "-1"}},
 		{name: "invalid count", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "invalid"}},
 		{name: "overflow count", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "2147483645"}},
-		{name: "names without descriptors", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDNAMES": "api"}},
 		{name: "too few names", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "2", "LISTEN_FDNAMES": "api"}},
 		{name: "too many names", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "1", "LISTEN_FDNAMES": "api:metrics"}},
-		{name: "empty name", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "2", "LISTEN_FDNAMES": "api:"}},
 		{name: "control in name", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "1", "LISTEN_FDNAMES": "bad\nname"}},
 		{name: "long name", values: map[string]string{"LISTEN_PID": "4711", "LISTEN_FDS": "1", "LISTEN_FDNAMES": tooLongName}},
 	}
@@ -350,7 +439,7 @@ func (operations *fakeOperations) closedDescriptors() []int {
 
 func TestListenEnvironmentKeysRemainStable(t *testing.T) {
 	t.Parallel()
-	want := []string{"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"}
+	want := []string{"LISTEN_PID", "LISTEN_PIDFDID", "LISTEN_FDS", "LISTEN_FDNAMES"}
 	if !reflect.DeepEqual(listenEnvironmentKeys, want) {
 		t.Fatalf("listenEnvironmentKeys = %q, want %q", listenEnvironmentKeys, want)
 	}

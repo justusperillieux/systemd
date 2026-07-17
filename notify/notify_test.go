@@ -19,7 +19,9 @@ func TestClientSendsExactSystemdDatagrams(t *testing.T) {
 	environment := newFakeEnvironment(map[string]string{"NOTIFY_SOCKET": "/run/notify.sock"})
 	datagram := &fakeDatagram{}
 	dialer := &fakeDialer{datagram: datagram}
-	client, err := New(dialer, environment)
+	clock := newFakeClock()
+	clock.monotonic = 4_711_123
+	client, err := NewWithMonotonicClock(dialer, environment, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +48,7 @@ func TestClientSendsExactSystemdDatagrams(t *testing.T) {
 		[]byte("STATUS=accepting requests"),
 		[]byte("MAINPID=4711"),
 		[]byte("WATCHDOG=1"),
-		[]byte("RELOADING=1"),
+		[]byte("RELOADING=1\nMONOTONIC_USEC=4711123"),
 		[]byte("STOPPING=1"),
 	}
 	if got := datagram.messages(); !reflect.DeepEqual(got, want) {
@@ -60,6 +62,37 @@ func TestClientSendsExactSystemdDatagrams(t *testing.T) {
 	}
 	if !client.Enabled() {
 		t.Fatal("Enabled() = false, want true")
+	}
+	if got := clock.monotonicReadCount(); got != 1 {
+		t.Fatalf("monotonic clock reads = %d, want 1", got)
+	}
+}
+
+func TestReloadingClockFailureDoesNotSendADatagram(t *testing.T) {
+	t.Parallel()
+
+	want := errors.New("clock failed")
+	clock := newFakeClock()
+	clock.monotonicErr = want
+	datagram := &fakeDatagram{}
+	client, err := NewWithMonotonicClock(
+		&fakeDialer{datagram: datagram},
+		newFakeEnvironment(map[string]string{"NOTIFY_SOCKET": "/run/notify.sock"}),
+		clock,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = client.Close() })
+
+	if err := client.Reloading(); !errors.Is(err, want) {
+		t.Fatalf("Reloading() = %v, want %v", err, want)
+	}
+	if got := datagram.messages(); len(got) != 0 {
+		t.Fatalf("datagrams = %q, want none", got)
+	}
+	if got := clock.monotonicReadCount(); got != 1 {
+		t.Fatalf("monotonic clock reads = %d, want 1", got)
 	}
 }
 
@@ -345,6 +378,65 @@ func TestRunWatchdogStopsImmediatelyForCanceledContext(t *testing.T) {
 	}
 }
 
+func TestRunWatchdogCancellationInterruptsBlockedWrite(t *testing.T) {
+	t.Parallel()
+
+	environment := newFakeEnvironment(map[string]string{
+		"NOTIFY_SOCKET": "/run/notify.sock",
+		"WATCHDOG_USEC": "1000",
+	})
+	datagram := newBlockingDatagram()
+	defer datagram.release()
+	client, err := NewWithMonotonicClock(&fakeDialer{datagram: datagram}, environment, newFakeClock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := newFakeClock()
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() { result <- client.RunWatchdog(ctx, clock) }()
+
+	clock.waitForTicker(t).tick()
+	datagram.waitForWrite(t)
+	cancel()
+	if err := waitForResult(t, result); !errors.Is(err, context.Canceled) {
+		t.Fatalf("RunWatchdog() = %v, want context.Canceled", err)
+	}
+	if got := datagram.closeCount(); got != 1 {
+		t.Fatalf("datagram close calls = %d, want 1", got)
+	}
+	if client.Enabled() {
+		t.Fatal("Enabled() = true after watchdog cancellation")
+	}
+}
+
+func TestClientCloseInterruptsBlockedWrite(t *testing.T) {
+	t.Parallel()
+
+	datagram := newBlockingDatagram()
+	defer datagram.release()
+	client, err := NewWithMonotonicClock(
+		&fakeDialer{datagram: datagram},
+		newFakeEnvironment(map[string]string{"NOTIFY_SOCKET": "/run/notify.sock"}),
+		newFakeClock(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeResult := make(chan error, 1)
+	go func() { writeResult <- client.Ready() }()
+	datagram.waitForWrite(t)
+
+	closeResult := make(chan error, 1)
+	go func() { closeResult <- client.Close() }()
+	if err := waitForResult(t, closeResult); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+	if err := waitForResult(t, writeResult); err == nil {
+		t.Fatal("Ready() = nil after its transport was closed")
+	}
+}
+
 func TestNewClosesDatagramWhenEnvironmentScrubbingFails(t *testing.T) {
 	t.Parallel()
 
@@ -511,10 +603,13 @@ func (datagram *fakeDatagram) waitForMessages(t *testing.T, count int) {
 }
 
 type fakeClock struct {
-	mu      sync.Mutex
-	tickers []*fakeTicker
-	delays  []time.Duration
-	created chan *fakeTicker
+	mu               sync.Mutex
+	tickers          []*fakeTicker
+	delays           []time.Duration
+	created          chan *fakeTicker
+	monotonic        uint64
+	monotonicErr     error
+	monotonicReadCnt int
 }
 
 func newFakeClock() *fakeClock {
@@ -529,6 +624,19 @@ func (clock *fakeClock) NewTicker(interval time.Duration) Ticker {
 	clock.mu.Unlock()
 	clock.created <- ticker
 	return ticker
+}
+
+func (clock *fakeClock) MonotonicMicroseconds() (uint64, error) {
+	clock.mu.Lock()
+	defer clock.mu.Unlock()
+	clock.monotonicReadCnt++
+	return clock.monotonic, clock.monotonicErr
+}
+
+func (clock *fakeClock) monotonicReadCount() int {
+	clock.mu.Lock()
+	defer clock.mu.Unlock()
+	return clock.monotonicReadCnt
 }
 
 func (clock *fakeClock) waitForTicker(t *testing.T) *fakeTicker {
@@ -588,4 +696,50 @@ func waitForResult(t *testing.T, result <-chan error) error {
 		t.Fatal("operation did not return")
 		return nil
 	}
+}
+
+type blockingDatagram struct {
+	mu         sync.Mutex
+	started    chan struct{}
+	unblock    chan struct{}
+	startOnce  sync.Once
+	releaseOne sync.Once
+	closed     int
+}
+
+func newBlockingDatagram() *blockingDatagram {
+	return &blockingDatagram{started: make(chan struct{}), unblock: make(chan struct{})}
+}
+
+func (datagram *blockingDatagram) Write(message []byte) (int, error) {
+	datagram.startOnce.Do(func() { close(datagram.started) })
+	<-datagram.unblock
+	return 0, io.ErrClosedPipe
+}
+
+func (datagram *blockingDatagram) Close() error {
+	datagram.mu.Lock()
+	datagram.closed++
+	datagram.mu.Unlock()
+	datagram.release()
+	return nil
+}
+
+func (datagram *blockingDatagram) release() {
+	datagram.releaseOne.Do(func() { close(datagram.unblock) })
+}
+
+func (datagram *blockingDatagram) waitForWrite(t *testing.T) {
+	t.Helper()
+	select {
+	case <-datagram.started:
+	case <-time.After(time.Second):
+		t.Fatal("datagram write did not start")
+	}
+}
+
+func (datagram *blockingDatagram) closeCount() int {
+	datagram.mu.Lock()
+	defer datagram.mu.Unlock()
+	return datagram.closed
 }

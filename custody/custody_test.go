@@ -45,7 +45,6 @@ func TestAdoptRejectsInvalidDescriptorsWithoutTakingOwnership(t *testing.T) {
 		longName[index] = 'a'
 	}
 	tests := []Descriptor{
-		{Name: "", Number: 3},
 		{Name: "has:colon", Number: 3},
 		{Name: "has\nnewline", Number: 3},
 		{Name: string([]byte{'a', 0x7f}), Number: 3},
@@ -64,6 +63,19 @@ func TestAdoptRejectsInvalidDescriptorsWithoutTakingOwnership(t *testing.T) {
 				t.Fatalf("closed descriptors = %v, want none", got)
 			}
 		})
+	}
+}
+
+func TestAdoptAcceptsEmptyDescriptorName(t *testing.T) {
+	t.Parallel()
+
+	operations := newFakeOperations(nil)
+	set, err := Adopt(operations, []Descriptor{{Name: "", Number: 3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

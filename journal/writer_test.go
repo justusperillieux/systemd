@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestWriterEncodesStructuredFieldsInOrder(t *testing.T) {
@@ -261,6 +262,34 @@ func TestWriterCloseIsIdempotentAndPreventsFurtherWrites(t *testing.T) {
 	}
 }
 
+func TestWriterCloseInterruptsBlockedSend(t *testing.T) {
+	t.Parallel()
+
+	sink := newBlockingWriter()
+	defer sink.release()
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sendResult := make(chan error, 1)
+	go func() {
+		sendResult <- writer.Send(Field{Name: "MESSAGE", Value: []byte("blocked")})
+	}()
+	sink.waitForWrite(t)
+
+	closeResult := make(chan error, 1)
+	go func() { closeResult <- writer.Close() }()
+	if err := waitForWriterResult(t, closeResult); err != nil {
+		t.Fatalf("Close() = %v", err)
+	}
+	if err := waitForWriterResult(t, sendResult); err == nil {
+		t.Fatal("Send() = nil after its transport was closed")
+	}
+	if got := sink.closeCount(); got != 1 {
+		t.Fatalf("sink close calls = %d, want 1", got)
+	}
+}
+
 func TestWriterSerializesConcurrentEntriesAsWholeDatagrams(t *testing.T) {
 	t.Parallel()
 
@@ -304,6 +333,63 @@ type fakeWriter struct {
 	writeLength int
 	writeErr    error
 	closeCalls  int
+}
+
+type blockingWriter struct {
+	mu          sync.Mutex
+	started     chan struct{}
+	unblock     chan struct{}
+	startOnce   sync.Once
+	releaseOnce sync.Once
+	closeCalls  int
+}
+
+func newBlockingWriter() *blockingWriter {
+	return &blockingWriter{started: make(chan struct{}), unblock: make(chan struct{})}
+}
+
+func (writer *blockingWriter) Write(entry []byte) (int, error) {
+	writer.startOnce.Do(func() { close(writer.started) })
+	<-writer.unblock
+	return 0, io.ErrClosedPipe
+}
+
+func (writer *blockingWriter) Close() error {
+	writer.mu.Lock()
+	writer.closeCalls++
+	writer.mu.Unlock()
+	writer.release()
+	return nil
+}
+
+func (writer *blockingWriter) release() {
+	writer.releaseOnce.Do(func() { close(writer.unblock) })
+}
+
+func (writer *blockingWriter) waitForWrite(t *testing.T) {
+	t.Helper()
+	select {
+	case <-writer.started:
+	case <-time.After(time.Second):
+		t.Fatal("journal write did not start")
+	}
+}
+
+func (writer *blockingWriter) closeCount() int {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	return writer.closeCalls
+}
+
+func waitForWriterResult(t *testing.T, result <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-result:
+		return err
+	case <-time.After(time.Second):
+		t.Fatal("journal operation did not return")
+		return nil
+	}
 }
 
 func (writer *fakeWriter) Write(datagram []byte) (int, error) {
