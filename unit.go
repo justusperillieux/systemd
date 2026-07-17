@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -96,8 +95,9 @@ func NewUnit(name UnitName, sections ...Section) (Unit, error) {
 	return unit, nil
 }
 
-// EscapeUnitNameComponent encodes every UTF-8 byte except ASCII letters,
-// digits, colon, underscore, and non-leading dot as a lowercase \xHH escape.
+// EscapeUnitNameComponent maps slash to hyphen and encodes every UTF-8 byte
+// except ASCII letters, digits, colon, underscore, and non-leading dot as a
+// lowercase \xHH escape.
 func EscapeUnitNameComponent(value string) (string, error) {
 	if value == "" {
 		return "", fmt.Errorf("%w: empty component", ErrInvalidUnitName)
@@ -114,6 +114,10 @@ func EscapeUnitNameComponent(value string) (string, error) {
 	escaped.Grow(len(value))
 	for index := 0; index < len(value); index++ {
 		character := value[index]
+		if character == '/' {
+			escaped.WriteByte('-')
+			continue
+		}
 		if unitComponentByteIsSafe(character) && !(index == 0 && character == '.') {
 			escaped.WriteByte(character)
 			continue
@@ -191,20 +195,15 @@ func validateUnitName(value string) error {
 		return fmt.Errorf("%w: unrecognized suffix", ErrInvalidUnitName)
 	}
 	stem := value[:suffixStart]
-	instanceMarks := 0
+	instanceMarkSeen := false
 	for index := 0; index < len(stem); {
 		character := stem[index]
 		switch {
-		case character == '\\':
-			if index+3 >= len(stem) || stem[index+1] != 'x' || !isHex(stem[index+2]) || !isHex(stem[index+3]) {
-				return fmt.Errorf("%w: malformed escape", ErrInvalidUnitName)
-			}
-			index += 4
 		case character == '@':
-			instanceMarks++
-			if instanceMarks > 1 || index == 0 {
+			if !instanceMarkSeen && index == 0 {
 				return fmt.Errorf("%w: invalid template or instance", ErrInvalidUnitName)
 			}
+			instanceMarkSeen = true
 			index++
 		case character < utf8.RuneSelf:
 			if !unitNameByteIsSafe(character) {
@@ -212,11 +211,7 @@ func validateUnitName(value string) error {
 			}
 			index++
 		default:
-			runeValue, width := utf8.DecodeRuneInString(stem[index:])
-			if runeValue == utf8.RuneError || unicode.IsControl(runeValue) || unicode.IsSpace(runeValue) {
-				return fmt.Errorf("%w: unsafe character", ErrInvalidUnitName)
-			}
-			index += width
+			return fmt.Errorf("%w: unsafe character", ErrInvalidUnitName)
 		}
 	}
 	return nil
@@ -268,7 +263,7 @@ func validIdentifier(value string) bool {
 }
 
 func unitNameByteIsSafe(character byte) bool {
-	return asciiLetter(character) || asciiDigit(character) || strings.ContainsRune(":_.-", rune(character))
+	return asciiLetter(character) || asciiDigit(character) || strings.ContainsRune(":_.-\\", rune(character))
 }
 
 func unitComponentByteIsSafe(character byte) bool {
@@ -281,10 +276,6 @@ func asciiLetter(character byte) bool {
 
 func asciiDigit(character byte) bool {
 	return character >= '0' && character <= '9'
-}
-
-func isHex(character byte) bool {
-	return asciiDigit(character) || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }
 
 func cloneSections(sections []Section) []Section {
