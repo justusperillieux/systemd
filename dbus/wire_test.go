@@ -132,8 +132,12 @@ func TestWirePropertiesHaveSystemdDBusSignatures(t *testing.T) {
 	if got := properties[1].Value.Signature().String(); got != "a(sasb)" {
 		t.Fatalf("ExecStart signature = %q, want %q", got, "a(sasb)")
 	}
-	if got := properties[2].Value.Signature().String(); got != "a(sh)" {
-		t.Fatalf("ExtraFileDescriptors signature = %q, want %q", got, "a(sh)")
+	if got := properties[2].Value.Signature().String(); got != "a(hs)" {
+		t.Fatalf("ExtraFileDescriptors signature = %q, want %q", got, "a(hs)")
+	}
+	descriptors, ok := properties[2].Value.Value().([]wireNamedFileDescriptor)
+	if !ok || len(descriptors) != 1 || descriptors[0].Descriptor != 7 || descriptors[0].Name != "http" {
+		t.Fatalf("ExtraFileDescriptors value = %#v", properties[2].Value.Value())
 	}
 
 	auxiliaries, err := wireAuxiliaryUnits([]AuxiliaryUnit{{Name: "helper.service", Properties: []Property{{Name: "Description", Value: "helper"}}}})
