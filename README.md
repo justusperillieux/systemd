@@ -6,6 +6,62 @@ Typed, Grid-independent systemd integration for Go.
 
 Module path: `github.com/justusschock/go-systemd`
 
+## Installation
+
+Add the module to a Go 1.26 project:
+
+```bash
+go get github.com/justusschock/go-systemd
+```
+
+The repository is private, so the Go tool must be authenticated for
+`github.com/justusschock`.
+
+## Example
+
+This executable renders a validated service unit to standard output:
+
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	systemd "github.com/justusschock/go-systemd"
+)
+
+func main() {
+	name := must(systemd.NewUnitName("demo.service"))
+	description := must(systemd.NewDirective("Description", "demo"))
+	execStart := must(systemd.NewDirective("ExecStart", "/usr/bin/true"))
+	unitSection := must(systemd.NewSection("Unit", description))
+	serviceSection := must(systemd.NewSection("Service", execStart))
+	unit := must(systemd.NewUnit(name, unitSection, serviceSection))
+
+	if err := systemd.Render(os.Stdout, unit); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func must[T any](value T, err error) T {
+	if err != nil {
+		log.Fatal(err)
+	}
+	return value
+}
+```
+
+Running it prints:
+
+```ini
+[Unit]
+Description=demo
+
+[Service]
+ExecStart=/usr/bin/true
+```
+
 ## Scope
 
 The module provides:
