@@ -258,6 +258,28 @@ func TestRedactSecretsPreservesUnenclosedAssignmentSuffix(t *testing.T) {
 	}
 }
 
+func TestRedactSecretsBoundsMultipartAssignmentValues(t *testing.T) {
+	for name, test := range map[string]struct {
+		input string
+		want  string
+	}{
+		"cookie": {
+			input: "event cookie=first=abc; second=cookie-value status=ok",
+			want:  "event cookie=[REDACTED] status=ok",
+		},
+		"digest authorization": {
+			input: `event authorization=Digest username="worker", response="digest-value" status=ok`,
+			want:  `event authorization=[REDACTED] status=ok`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := redactSecrets(test.input); got != test.want {
+				t.Fatalf("redactSecrets() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: strings.Repeat("p", MaxPropertyValueBytes+50)}}
