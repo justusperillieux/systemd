@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -159,6 +160,12 @@ func TestScopePropertiesRequirePositivePIDs(t *testing.T) {
 	}
 	if err := (ScopeProperties{PIDs: []int{42, 43}}).Validate(); err != nil {
 		t.Fatal(err)
+	}
+	if strconv.IntSize > 32 {
+		tooLarge := int64(math.MaxInt32) + 1
+		if err := (ScopeProperties{PIDs: []int{int(tooLarge)}}).Validate(); !errors.Is(err, ErrInvalidProperties) {
+			t.Fatalf("Validate(PID=%d) = %v, want %v", tooLarge, err, ErrInvalidProperties)
+		}
 	}
 }
 
