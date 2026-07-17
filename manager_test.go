@@ -65,11 +65,15 @@ func TestUnitStateValidation(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	forwardCompatible := UnitState{Name: valid.Name, Load: "future-load-state", Active: "future-active-state", Sub: "future-sub-state"}
+	if err := forwardCompatible.Validate(); err != nil {
+		t.Fatalf("Validate() rejected safe future state: %v", err)
+	}
 
 	tests := map[string]UnitState{
 		"name":   {Name: UnitName("unsafe"), Load: LoadStateLoaded, Active: ActiveStateActive, Sub: "running"},
-		"load":   {Name: valid.Name, Load: "invented", Active: valid.Active, Sub: valid.Sub},
-		"active": {Name: valid.Name, Load: valid.Load, Active: "invented", Sub: valid.Sub},
+		"load":   {Name: valid.Name, Load: "", Active: valid.Active, Sub: valid.Sub},
+		"active": {Name: valid.Name, Load: valid.Load, Active: "bad\nstate", Sub: valid.Sub},
 		"sub":    {Name: valid.Name, Load: valid.Load, Active: valid.Active, Sub: "bad\nstate"},
 	}
 	for name, state := range tests {
@@ -109,6 +113,7 @@ func TestJobAndResultValidation(t *testing.T) {
 		JobOutcomeOnce,
 		JobOutcomeFrozen,
 		JobOutcomeConcurrency,
+		"future-outcome",
 	} {
 		result := JobResult{Job: job, Outcome: outcome}
 		if err := result.Validate(); err != nil {
@@ -117,7 +122,7 @@ func TestJobAndResultValidation(t *testing.T) {
 	}
 	for _, result := range []JobResult{
 		{Job: Job{}, Outcome: JobOutcomeDone},
-		{Job: job, Outcome: "invented"},
+		{Job: job, Outcome: "bad\noutcome"},
 	} {
 		if err := result.Validate(); !errors.Is(err, ErrInvalidJobResult) {
 			t.Fatalf("JobResult(%#v).Validate() = %v, want %v", result, err, ErrInvalidJobResult)
