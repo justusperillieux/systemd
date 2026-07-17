@@ -141,7 +141,12 @@ func encodeServiceProperties(properties systemd.ServiceProperties) ([]Property, 
 	named := make([]NamedFileDescriptor, 0, len(properties.FileDescriptors))
 	duplicated := make([]int, 0, len(properties.FileDescriptors))
 	for _, descriptor := range properties.FileDescriptors {
+		syscall.ForkLock.RLock()
 		duplicate, err := syscall.Dup(descriptor.Number)
+		if err == nil {
+			syscall.CloseOnExec(duplicate)
+		}
+		syscall.ForkLock.RUnlock()
 		if err != nil {
 			return nil, duplicated, fmt.Errorf("duplicate descriptor %q: %w", descriptor.Name, err)
 		}
