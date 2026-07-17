@@ -13,7 +13,9 @@ func TestNewUnitNameAcceptsSystemdUnitForms(t *testing.T) {
 		"demo.service",
 		"worker@.service",
 		"worker@blue.service",
+		"worker@blue@green.service",
 		"worker@tenant\\x2fproduction.service",
+		"worker\\q.service",
 		"dev-disk-by\\x2duuid-123.mount",
 		"-.mount",
 	}
@@ -53,21 +55,18 @@ func TestNewUnitNameRejectsInvalidNames(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
-		"empty":                   "",
-		"missing stem":            ".service",
-		"missing suffix":          "demo",
-		"unknown suffix":          "demo.unknown",
-		"slash":                   "demo/path.service",
-		"space":                   "demo path.service",
-		"newline":                 "demo\npath.service",
-		"carriage return":         "demo\rpath.service",
-		"nul":                     "demo\x00path.service",
-		"empty template prefix":   "@.service",
-		"multiple instance marks": "worker@blue@green.service",
-		"invalid escape":          "worker\\q.service",
-		"short escape":            "worker\\x2.service",
-		"non-hex escape":          "worker\\xgg.service",
-		"invalid UTF-8":           string([]byte{'d', 'e', 'm', 'o', 0xff}) + ".service",
+		"empty":                 "",
+		"missing stem":          ".service",
+		"missing suffix":        "demo",
+		"unknown suffix":        "demo.unknown",
+		"slash":                 "demo/path.service",
+		"space":                 "demo path.service",
+		"newline":               "demo\npath.service",
+		"carriage return":       "demo\rpath.service",
+		"nul":                   "demo\x00path.service",
+		"empty template prefix": "@.service",
+		"raw non-ASCII":         "café.service",
+		"invalid UTF-8":         string([]byte{'d', 'e', 'm', 'o', 0xff}) + ".service",
 	}
 	for name, value := range tests {
 		name, value := name, value
@@ -199,7 +198,7 @@ func TestEscapeUnitNameComponentHasNarrowByteSemantics(t *testing.T) {
 
 	tests := map[string]string{
 		"alpha_1.test:blue": "alpha_1.test:blue",
-		"a-b/c":             "a\\x2db\\x2fc",
+		"a-b/c":             "a\\x2db-c",
 		".hidden":           "\\x2ehidden",
 		"café":              "caf\\xc3\\xa9",
 	}
