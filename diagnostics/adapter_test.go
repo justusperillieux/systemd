@@ -167,7 +167,9 @@ func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 		journalReaderFunc(func(context.Context, systemd.UnitName, int) ([]JournalLine, error) {
 			return []JournalLine{
 				{Message: `{"token":"json-secret","password":"quoted-secret"}`},
+				{Message: `{"password":"multi word secret"}`},
 				{Message: "worker --api-key cli-secret"},
+				{Message: "token=Bearer bearer-secret"},
 				{Message: `{"authorization":"Basic basic-secret"}`},
 			}, nil
 		}),
@@ -184,7 +186,7 @@ func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"quoted-property-secret", "json-secret", "quoted-secret", "cli-secret", "basic-secret"} {
+	for _, secret := range []string{"quoted-property-secret", "json-secret", "quoted-secret", "multi word secret", "cli-secret", "bearer-secret", "basic-secret"} {
 		if strings.Contains(string(encoded), secret) {
 			t.Fatalf("encoded pack leaked %q: %s", secret, encoded)
 		}
