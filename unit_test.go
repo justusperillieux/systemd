@@ -91,6 +91,19 @@ func TestNewUnitNameEnforcesSystemdByteLimit(t *testing.T) {
 	}
 }
 
+func TestUnitNameConcreteContextRejectsTemplates(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []UnitName{"demo.service", "demo@blue.service"} {
+		if err := name.ValidateConcrete(); err != nil {
+			t.Fatalf("ValidateConcrete(%q) = %v", name, err)
+		}
+	}
+	if err := UnitName("demo@.service").ValidateConcrete(); !errors.Is(err, ErrInvalidUnitName) {
+		t.Fatalf("ValidateConcrete(template) = %v, want %v", err, ErrInvalidUnitName)
+	}
+}
+
 func TestNewDirectiveAcceptsEmptyAndMaximumValues(t *testing.T) {
 	t.Parallel()
 

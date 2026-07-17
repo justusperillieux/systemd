@@ -19,6 +19,10 @@ var (
 	ErrInvalidState = errors.New("systemd: invalid unit state")
 	// ErrUnitNotFound reports that systemd does not know the requested unit.
 	ErrUnitNotFound = errors.New("systemd: unit not found")
+	// ErrUnitExists reports that a transient unit name is already loaded.
+	ErrUnitExists = errors.New("systemd: unit already exists")
+	// ErrManagerClosed reports an operation attempted after Manager.Close.
+	ErrManagerClosed = errors.New("systemd: manager closed")
 	// ErrUnsupportedPlatform reports that a host integration is unavailable on
 	// the current operating system.
 	ErrUnsupportedPlatform = errors.New("systemd: unsupported platform")
@@ -162,9 +166,23 @@ func (result JobResult) Validate() error {
 	return nil
 }
 
-// Manager controls persistent and transient systemd units. A canceled waiter
-// stops waiting but does not imply cancellation of the underlying systemd job.
+// Manager controls persistent and transient systemd units and is safe for
+// concurrent use. Methods other than Close check an already-canceled context
+// before validation, manager state, or side effects. Start, Stop, and Restart
+// accept concrete unit names only.
+//
+// Wait retains each terminal result until Close, so concurrent and late
+// waiters receive the same value. Canceling a waiter does not consume the
+// result or cancel the underlying systemd job. StartTransient returns
+// ErrUnitExists whenever its name is already loaded, regardless of whether the
+// supplied definition is equivalent.
+//
+// Close is idempotent, releases signal subscriptions, discards retained job
+// results, and unblocks pending waiters with ErrManagerClosed. Repeated calls
+// return the first close result. Every other operation with a live context
+// returns ErrManagerClosed after Close.
 type Manager interface {
+	Close() error
 	Reload(context.Context) error
 	Enable(context.Context, UnitName) error
 	Disable(context.Context, UnitName) error
