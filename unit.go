@@ -73,8 +73,9 @@ func (name UnitName) Validate() error {
 	return validateUnitName(string(name))
 }
 
-// ValidateConcrete verifies a normal or instantiated unit name that can be
-// passed to a manager operation. Template names require an instance first.
+// ValidateConcrete verifies a normal or supported instantiated unit name that
+// can be passed to a manager operation. Template names require an instance
+// first, and only service, socket, target, timer, and path units may have one.
 func (name UnitName) ValidateConcrete() error {
 	return validateConcreteUnitName(name)
 }
@@ -234,8 +235,16 @@ func validateConcreteUnitName(name UnitName) error {
 	if err := validateUnitName(string(name)); err != nil {
 		return err
 	}
-	if classifyUnitName(name) == unitNameTemplate {
+	switch classifyUnitName(name) {
+	case unitNameTemplate:
 		return fmt.Errorf("%w: template name requires an instance", ErrInvalidUnitName)
+	case unitNameInstance:
+		suffix := string(name)[strings.LastIndexByte(string(name), '.'):]
+		switch suffix {
+		case ".service", ".socket", ".target", ".timer", ".path":
+		default:
+			return fmt.Errorf("%w: %s units do not support instances", ErrInvalidUnitName, suffix)
+		}
 	}
 	return nil
 }

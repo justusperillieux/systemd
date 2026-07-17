@@ -94,7 +94,7 @@ type UnitState struct {
 
 // Validate checks the complete state snapshot.
 func (state UnitState) Validate() error {
-	if err := validateUnitName(string(state.Name)); err != nil {
+	if err := validateConcreteUnitName(state.Name); err != nil {
 		return fmt.Errorf("%w: name: %v", ErrInvalidState, err)
 	}
 	if err := state.Load.validate(); err != nil {
@@ -120,7 +120,7 @@ func (job Job) Validate() error {
 	if job.ID == 0 {
 		return fmt.Errorf("%w: zero ID", ErrInvalidJob)
 	}
-	if err := validateUnitName(string(job.Unit)); err != nil {
+	if err := validateConcreteUnitName(job.Unit); err != nil {
 		return fmt.Errorf("%w: unit: %v", ErrInvalidJob, err)
 	}
 	return nil
