@@ -103,7 +103,7 @@ func (operations *fakeDescriptorOperations) calls() (duplicates, identities, clo
 func TestExportProducesCanonicalStateOnlyArtifact(t *testing.T) {
 	snapshot := validSnapshot()
 	snapshot.Descriptors[0], snapshot.Descriptors[1] = snapshot.Descriptors[1], snapshot.Descriptors[0]
-	original := cloneSnapshot(snapshot)
+	original := cloneTestSnapshot(snapshot)
 
 	artifact, err := NewExporter().Export(context.Background(), snapshot)
 	if err != nil {
@@ -423,7 +423,7 @@ func validSnapshot() Snapshot {
 	}
 }
 
-func cloneSnapshot(snapshot Snapshot) Snapshot {
+func cloneTestSnapshot(snapshot Snapshot) Snapshot {
 	snapshot.Descriptors = slices.Clone(snapshot.Descriptors)
 	return snapshot
 }
