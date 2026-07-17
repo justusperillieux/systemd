@@ -83,11 +83,7 @@ func NewWithBus(bus Bus) (systemd.Manager, error) {
 
 func (manager *managerImpl) Close() error {
 	manager.closeOnce.Do(func() {
-		manager.mu.Lock()
-		manager.closed = true
-		manager.results = nil
-		close(manager.closedCh)
-		manager.mu.Unlock()
+		manager.markClosed()
 
 		close(manager.stopSignals)
 		_, unsubscribeErr := manager.bus.Call(context.Background(), MethodCall{
@@ -99,6 +95,17 @@ func (manager *managerImpl) Close() error {
 		manager.closeErr = errors.Join(unsubscribeErr, subscriptionErr, busErr)
 	})
 	return manager.closeErr
+}
+
+func (manager *managerImpl) markClosed() {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if manager.closed {
+		return
+	}
+	manager.closed = true
+	manager.results = nil
+	close(manager.closedCh)
 }
 
 func (manager *managerImpl) Reload(ctx context.Context) error {
@@ -350,6 +357,7 @@ func (manager *managerImpl) dispatchSignals() {
 			return
 		case signal, open := <-manager.signals:
 			if !open {
+				manager.markClosed()
 				return
 			}
 			manager.handleSignal(signal)
