@@ -26,9 +26,6 @@ func TestRepositoryReleaseContract(t *testing.T) {
 	if strings.Contains(mod, "\nreplace ") || strings.Contains(mod, "\nreplace (") {
 		t.Error("go.mod must not contain replace directives")
 	}
-	if _, err := os.Stat(filepath.Join(root, "go.work")); !os.IsNotExist(err) {
-		t.Errorf("repository must not contain go.work: %v", err)
-	}
 }
 
 func TestContinuousIntegrationReleaseContract(t *testing.T) {
@@ -46,6 +43,7 @@ func TestContinuousIntegrationReleaseContract(t *testing.T) {
 		"go mod verify",
 		"go mod tidy",
 		"git diff --exit-code -- go.mod go.sum",
+		"git ls-files --error-unmatch go.work",
 	} {
 		if !strings.Contains(workflow, gate) {
 			t.Errorf("CI must run %q", gate)
