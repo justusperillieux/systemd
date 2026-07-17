@@ -24,7 +24,8 @@ var (
 )
 
 // Descriptor associates a stable activation name with an open file
-// descriptor.
+// descriptor. Descriptor numbers returned by Set.Descriptors are borrowed,
+// remain valid only for the Set lifetime, and must not be closed by callers.
 type Descriptor struct {
 	Name   string
 	Number int
@@ -53,7 +54,7 @@ func Adopt(operations Operations, descriptors []Descriptor) (*Set, error) {
 	if operations == nil {
 		return nil, ErrInvalidOperations
 	}
-	if err := validateDescriptors(descriptors); err != nil {
+	if err := Validate(descriptors); err != nil {
 		return nil, err
 	}
 	return &Set{
@@ -69,13 +70,15 @@ func Duplicate(operations Operations, descriptors []Descriptor) (*Set, error) {
 	if operations == nil {
 		return nil, ErrInvalidOperations
 	}
-	if err := validateDescriptors(descriptors); err != nil {
+	if err := Validate(descriptors); err != nil {
 		return nil, err
 	}
 	return duplicateDescriptors(operations, descriptors)
 }
 
-// Descriptors returns an independently owned snapshot of the descriptors.
+// Descriptors returns an independently allocated metadata snapshot. Its
+// descriptor numbers remain borrowed from the Set; use Duplicate to obtain an
+// independently owned Set.
 func (set *Set) Descriptors() []Descriptor {
 	if set == nil {
 		return nil
@@ -167,7 +170,9 @@ func closeDescriptors(operations Operations, descriptors []Descriptor) error {
 	return result
 }
 
-func validateDescriptors(descriptors []Descriptor) error {
+// Validate checks descriptor numbers and systemd activation names without
+// taking ownership of any descriptor.
+func Validate(descriptors []Descriptor) error {
 	seen := make(map[int]struct{}, len(descriptors))
 	for _, descriptor := range descriptors {
 		if descriptor.Number < 0 {
@@ -185,7 +190,7 @@ func validateDescriptors(descriptors []Descriptor) error {
 }
 
 func validDescriptorName(name string) bool {
-	if name == "" || len(name) > MaxDescriptorNameBytes {
+	if len(name) > MaxDescriptorNameBytes {
 		return false
 	}
 	for index := 0; index < len(name); index++ {

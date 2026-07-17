@@ -87,7 +87,12 @@ func TestActivationSystemHelper(t *testing.T) {
 	if err := os.Setenv("LISTEN_FDNAMES", names); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Unsetenv("LISTEN_PIDFDID"); err != nil {
+	identity := currentProcessIdentity()
+	if mode == "success" && identity.PIDFDID != nil {
+		if err := os.Setenv("LISTEN_PIDFDID", strconv.FormatUint(*identity.PIDFDID, 10)); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.Unsetenv("LISTEN_PIDFDID"); err != nil {
 		t.Fatal(err)
 	}
 
