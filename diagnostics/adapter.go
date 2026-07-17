@@ -42,10 +42,14 @@ var (
 	ErrUnsafeProperty = errors.New("systemd diagnostics: unsafe property")
 )
 
+const credentialNamePattern = `password|passwd|token|access[-_]?token|refresh[-_]?token|secret|client[-_]?secret|credential|api[-_]?key|private[-_]?key|session[-_]?id|cookie`
+
 var (
-	authorizationPattern = regexp.MustCompile(`(?i)(["']?\bauthorization\b["']?[[:space:]]*[:=][[:space:]]*["']?)[^"'\r\n},;]+`)
-	credentialPattern    = regexp.MustCompile(`(?i)(["']?\b(password|passwd|token|access[-_]?token|refresh[-_]?token|secret|client[-_]?secret|credential|api[-_]?key|private[-_]?key|session[-_]?id|cookie)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)["']?)[^"'[:space:],;}]+`)
-	bearerPattern        = regexp.MustCompile(`(?i)\bbearer[[:space:]]+[^[:space:],;]+`)
+	authorizationPattern   = regexp.MustCompile(`(?i)(["']?\bauthorization\b["']?[[:space:]]*[:=][[:space:]]*["']?)[^"'\r\n},;]+`)
+	doubleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + credentialNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)")([^"]*)`)
+	singleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + credentialNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)')([^']*)`)
+	unquotedCredential     = regexp.MustCompile(`(?i)(["']?\b(` + credentialNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+))[^"'[:space:],;}]+`)
+	bearerPattern          = regexp.MustCompile(`(?i)\bbearer[[:space:]]+[^"'[:space:],;}]+`)
 )
 
 // PropertyName identifies one explicitly admitted systemd property.
@@ -395,9 +399,11 @@ func addText(budget *textBudget, text string, fieldLimit int, pack *Pack) string
 }
 
 func redactSecrets(text string) string {
+	text = bearerPattern.ReplaceAllString(text, "Bearer [REDACTED]")
 	text = authorizationPattern.ReplaceAllString(text, `${1}[REDACTED]`)
-	text = credentialPattern.ReplaceAllString(text, `${1}[REDACTED]`)
-	return bearerPattern.ReplaceAllString(text, "Bearer [REDACTED]")
+	text = doubleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
+	text = singleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
+	return unquotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
 }
 
 func truncateUTF8(text string, limit int) (string, bool) {
