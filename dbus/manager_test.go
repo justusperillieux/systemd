@@ -354,6 +354,40 @@ func TestCloseUnblocksPendingWaiter(t *testing.T) {
 	}
 }
 
+func TestSignalStreamClosureMakesManagerTerminal(t *testing.T) {
+	t.Parallel()
+
+	bus := newFakeBus()
+	bus.call = func(_ context.Context, call MethodCall) ([]any, error) {
+		if call.Member != "StartUnit" {
+			return nil, errors.New("unexpected method")
+		}
+		return []any{ObjectPath("/org/freedesktop/systemd1/job/10")}, nil
+	}
+	manager := newManagerForTest(t, bus)
+	job, err := manager.Start(context.Background(), "demo.service", systemd.JobModeReplace)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancel()
+	waitErr := make(chan error, 1)
+	go func() {
+		_, err := manager.Wait(ctx, job)
+		waitErr <- err
+	}()
+	awaitWaiter(t, manager.(*managerImpl), job.ID)
+	close(bus.signals)
+
+	if err := <-waitErr; !errors.Is(err, systemd.ErrManagerClosed) {
+		t.Fatalf("Wait() = %v, want %v", err, systemd.ErrManagerClosed)
+	}
+	if err := manager.Reload(context.Background()); !errors.Is(err, systemd.ErrManagerClosed) {
+		t.Fatalf("Reload() = %v, want %v", err, systemd.ErrManagerClosed)
+	}
+}
+
 func newManagerForTest(t *testing.T, bus *fakeBus) systemd.Manager {
 	t.Helper()
 	manager, err := NewWithBus(bus)
