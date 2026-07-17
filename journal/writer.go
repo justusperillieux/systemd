@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"sync"
 )
 
@@ -49,18 +50,20 @@ type Field struct {
 // Writer emits exactly one datagram per entry and implements io.Writer by
 // encoding each write as a MESSAGE field.
 type Writer struct {
-	stateMu sync.Mutex
-	writeMu sync.Mutex
-	writer  io.Writer
-	closer  io.Closer
-	closed  bool
+	stateMu   sync.Mutex
+	writeMu   sync.Mutex
+	writer    io.Writer
+	closer    io.Closer
+	closed    bool
+	closeDone chan struct{}
+	closeErr  error
 }
 
 // NewWriter constructs a journal writer over an injected datagram writer. If
 // the writer also implements io.Closer, Writer owns and closes it. Such a
 // Close must be safe concurrently with Write and interrupt a blocked Write.
 func NewWriter(writer io.Writer) (*Writer, error) {
-	if writer == nil {
+	if nilWriter(writer) {
 		return nil, ErrInvalidWriter
 	}
 	result := &Writer{writer: writer}
@@ -104,22 +107,47 @@ func (writer *Writer) Write(message []byte) (int, error) {
 }
 
 // Close closes an owned underlying writer once and prevents further entries.
+// Concurrent and repeated callers wait for and receive the same close result.
 func (writer *Writer) Close() error {
 	if writer == nil {
 		return nil
 	}
 	writer.stateMu.Lock()
 	if writer.closed {
+		closeDone := writer.closeDone
 		writer.stateMu.Unlock()
-		return nil
+		<-closeDone
+		writer.stateMu.Lock()
+		defer writer.stateMu.Unlock()
+		return writer.closeErr
 	}
 	writer.closed = true
+	writer.closeDone = make(chan struct{})
+	closeDone := writer.closeDone
 	closer := writer.closer
 	writer.stateMu.Unlock()
-	if closer == nil {
-		return nil
+	var closeErr error
+	if closer != nil {
+		closeErr = closer.Close()
 	}
-	return closer.Close()
+	writer.stateMu.Lock()
+	writer.closeErr = closeErr
+	close(closeDone)
+	writer.stateMu.Unlock()
+	return closeErr
+}
+
+func nilWriter(writer io.Writer) bool {
+	if writer == nil {
+		return true
+	}
+	value := reflect.ValueOf(writer)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice, reflect.UnsafePointer:
+		return value.IsNil()
+	default:
+		return false
+	}
 }
 
 func encodeEntry(fields []Field) ([]byte, error) {
