@@ -168,9 +168,13 @@ func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 			return []JournalLine{
 				{Message: `{"token":"json-secret","password":"quoted-secret"}`},
 				{Message: `{"password":"multi word secret"}`},
+				{Message: `{"password":"escaped-left\"escaped-right"}`},
+				{Message: `password='single-left\'single-right'`},
 				{Message: "worker --api-key cli-secret"},
 				{Message: "token=Bearer bearer-secret"},
 				{Message: `{"authorization":"Basic basic-secret"}`},
+				{Message: `Authorization: Digest username="worker", response="digest-secret"`},
+				{Message: `Cookie: session=cookie-secret; csrf=csrf-secret`},
 			}, nil
 		}),
 	)
@@ -186,7 +190,11 @@ func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"quoted-property-secret", "json-secret", "quoted-secret", "multi word secret", "cli-secret", "bearer-secret", "basic-secret"} {
+	for _, secret := range []string{
+		"quoted-property-secret", "json-secret", "quoted-secret", "multi word secret",
+		"escaped-left", "escaped-right", "single-left", "single-right", "cli-secret",
+		"bearer-secret", "basic-secret", "digest-secret", "cookie-secret", "csrf-secret",
+	} {
 		if strings.Contains(string(encoded), secret) {
 			t.Fatalf("encoded pack leaked %q: %s", secret, encoded)
 		}
