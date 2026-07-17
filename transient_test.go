@@ -21,28 +21,30 @@ func TestServicePropertiesValidateSupportedFields(t *testing.T) {
 	t.Parallel()
 
 	memoryMax := uint64(1 << 30)
-	cpuQuota := 250.5
-	fdStoreMax := uint64(8)
+	cpuQuota := 2505 * time.Millisecond
+	fdStoreMax := uint32(8)
+	timeoutStart := 30 * time.Second
+	timeoutStop := 15 * time.Second
 	properties := ServiceProperties{
 		UnitProperties: UnitProperties{
-			Description:            "worker service",
-			Slice:                  UnitName("workload.slice"),
-			MemoryMaxBytes:         &memoryMax,
-			CPUQuotaPercent:        &cpuQuota,
-			FileDescriptorStoreMax: &fdStoreMax,
-			FileDescriptors:        []FileDescriptor{{Name: "listener", Number: 3}},
-			After:                  []UnitName{UnitName("network.target")},
-			Wants:                  []UnitName{UnitName("network.target")},
-			Requires:               []UnitName{UnitName("data.mount")},
+			Description:       "worker service",
+			Slice:             UnitName("workload.slice"),
+			MemoryMaxBytes:    &memoryMax,
+			CPUQuotaPerSecond: &cpuQuota,
+			After:             []UnitName{UnitName("network.target")},
+			Wants:             []UnitName{UnitName("network.target")},
+			Requires:          []UnitName{UnitName("data.mount")},
 		},
-		ExecStart:        []ExecCommand{{Path: "/usr/bin/worker", Args: []string{"worker", "--serve"}}},
-		Environment:      map[string]string{"MODE": "production"},
-		WorkingDirectory: "/srv/worker",
-		User:             "worker",
-		Group:            "worker",
-		Restart:          RestartOnFailure,
-		TimeoutStart:     30 * time.Second,
-		TimeoutStop:      15 * time.Second,
+		ExecStart:              []ExecCommand{{Path: "/usr/bin/worker", Args: []string{"worker", "--serve"}}},
+		Environment:            map[string]string{"MODE": "production"},
+		WorkingDirectory:       "/srv/worker",
+		User:                   "worker",
+		Group:                  "worker",
+		Restart:                RestartOnFailure,
+		TimeoutStart:           &timeoutStart,
+		TimeoutStop:            &timeoutStop,
+		FileDescriptorStoreMax: &fdStoreMax,
+		FileDescriptors:        []FileDescriptor{{Name: "listener fd#1", Number: 3}},
 	}
 	if err := properties.Validate(); err != nil {
 		t.Fatal(err)
@@ -54,10 +56,8 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 
 	valid := ServiceProperties{ExecStart: []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}}}
 	negative := -time.Second
-	zeroQuota := 0.0
-	negativeQuota := -1.0
-	nanQuota := math.NaN()
-	infiniteQuota := math.Inf(1)
+	zeroQuota := time.Duration(0)
+	subMicrosecondQuota := time.Nanosecond
 
 	tests := map[string]func(*ServiceProperties){
 		"relative executable": func(value *ServiceProperties) { value.ExecStart[0].Path = "bin/true" },
@@ -68,14 +68,20 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 		"user":                func(value *ServiceProperties) { value.User = "bad\nuser" },
 		"group":               func(value *ServiceProperties) { value.Group = "bad\x00group" },
 		"restart":             func(value *ServiceProperties) { value.Restart = "sometimes" },
-		"timeout start":       func(value *ServiceProperties) { value.TimeoutStart = negative },
-		"timeout stop":        func(value *ServiceProperties) { value.TimeoutStop = negative },
-		"slice suffix":        func(value *ServiceProperties) { value.Slice = UnitName("demo.service") },
-		"description":         func(value *ServiceProperties) { value.Description = "bad\ntext" },
-		"zero CPU quota":      func(value *ServiceProperties) { value.CPUQuotaPercent = &zeroQuota },
-		"negative CPU quota":  func(value *ServiceProperties) { value.CPUQuotaPercent = &negativeQuota },
-		"NaN CPU quota":       func(value *ServiceProperties) { value.CPUQuotaPercent = &nanQuota },
-		"infinite CPU quota":  func(value *ServiceProperties) { value.CPUQuotaPercent = &infiniteQuota },
+		"timeout start":       func(value *ServiceProperties) { value.TimeoutStart = &negative },
+		"timeout stop":        func(value *ServiceProperties) { value.TimeoutStop = &negative },
+		"multiple ExecStart": func(value *ServiceProperties) {
+			value.ExecStart = append(value.ExecStart, ExecCommand{Path: "/bin/true", Args: []string{"true"}})
+		},
+		"slice suffix":       func(value *ServiceProperties) { value.Slice = UnitName("demo.service") },
+		"slice template":     func(value *ServiceProperties) { value.Slice = UnitName("demo@.slice") },
+		"slice instance":     func(value *ServiceProperties) { value.Slice = UnitName("demo@blue.slice") },
+		"description":        func(value *ServiceProperties) { value.Description = "bad\ntext" },
+		"zero CPU quota":     func(value *ServiceProperties) { value.CPUQuotaPerSecond = &zeroQuota },
+		"negative CPU quota": func(value *ServiceProperties) { value.CPUQuotaPerSecond = &negative },
+		"fractional microsecond CPU quota": func(value *ServiceProperties) {
+			value.CPUQuotaPerSecond = &subMicrosecondQuota
+		},
 		"file descriptor": func(value *ServiceProperties) {
 			value.FileDescriptors = []FileDescriptor{{Name: "bad:name", Number: 3}}
 		},
@@ -83,6 +89,9 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 			value.FileDescriptors = []FileDescriptor{{Name: "fd", Number: 3}, {Name: "fd", Number: 4}}
 		},
 		"dependency": func(value *ServiceProperties) { value.After = []UnitName{UnitName("invalid")} },
+		"template dependency": func(value *ServiceProperties) {
+			value.After = []UnitName{UnitName("demo@.service")}
+		},
 		"duplicate dependency": func(value *ServiceProperties) {
 			value.Requires = []UnitName{UnitName("a.service"), UnitName("a.service")}
 		},
@@ -98,23 +107,91 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 	}
 }
 
+func TestServicePropertiesRejectInvalidUserAndGroupNames(t *testing.T) {
+	t.Parallel()
+
+	valid := ServiceProperties{ExecStart: []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}}}
+	for _, identity := range []string{"worker", "domain user", "user@example", "dömain\\user", "0", "1000"} {
+		properties := valid.Clone()
+		properties.User = identity
+		properties.Group = identity
+		if err := properties.Validate(); err != nil {
+			t.Fatalf("Validate(identity=%q) = %v", identity, err)
+		}
+	}
+	for _, identity := range []string{
+		"bad/user", "bad:user", " bad", "bad ", ".", "..", "\tbad", "bad\x7f", "01", "65535", "4294967295", "99999999999999999999", "-1",
+	} {
+		properties := valid.Clone()
+		properties.User = identity
+		if err := properties.Validate(); !errors.Is(err, ErrInvalidProperties) {
+			t.Fatalf("Validate(User=%q) = %v, want %v", identity, err, ErrInvalidProperties)
+		}
+	}
+}
+
+func TestFileDescriptorBoundariesMatchSystemdTransport(t *testing.T) {
+	t.Parallel()
+
+	if err := (FileDescriptor{Name: "printable name!", Number: math.MaxInt32}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if strconv.IntSize > 32 {
+		tooLarge := int64(math.MaxInt32) + 1
+		if err := (FileDescriptor{Name: "fd", Number: int(tooLarge)}).Validate(); !errors.Is(err, ErrInvalidProperties) {
+			t.Fatalf("Validate(Number=%d) = %v, want %v", tooLarge, err, ErrInvalidProperties)
+		}
+	}
+	for _, name := range []string{"", "bad:name", "bad\nname", "bad\x7fname", "café"} {
+		if err := (FileDescriptor{Name: name, Number: 3}).Validate(); !errors.Is(err, ErrInvalidProperties) {
+			t.Fatalf("Validate(Name=%q) = %v, want %v", name, err, ErrInvalidProperties)
+		}
+	}
+
+	properties := ServiceProperties{ExecStart: []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}}}
+	properties.FileDescriptors = make([]FileDescriptor, MaxExtraFileDescriptors)
+	for index := range properties.FileDescriptors {
+		properties.FileDescriptors[index] = FileDescriptor{Name: "fd-" + strconv.Itoa(index), Number: index}
+	}
+	if err := properties.Validate(); err != nil {
+		t.Fatalf("Validate(%d descriptors) = %v", len(properties.FileDescriptors), err)
+	}
+	properties.FileDescriptors = append(properties.FileDescriptors, FileDescriptor{Name: "too-many", Number: 3})
+	if err := properties.Validate(); !errors.Is(err, ErrInvalidProperties) {
+		t.Fatalf("Validate(%d descriptors) = %v, want %v", len(properties.FileDescriptors), err, ErrInvalidProperties)
+	}
+}
+
+func TestDescriptorPropertiesAreServiceOnly(t *testing.T) {
+	t.Parallel()
+
+	typeOfUnit := reflect.TypeOf(UnitProperties{})
+	for _, name := range []string{"FileDescriptorStoreMax", "FileDescriptors"} {
+		if _, exists := typeOfUnit.FieldByName(name); exists {
+			t.Fatalf("UnitProperties exposes service-only field %s", name)
+		}
+	}
+}
+
 func TestTransientServiceOwnsProperties(t *testing.T) {
 	t.Parallel()
 
 	memoryMax := uint64(1024)
-	cpuQuota := 25.0
-	fdStoreMax := uint64(2)
+	cpuQuota := 250 * time.Millisecond
+	fdStoreMax := uint32(2)
+	timeoutStart := time.Duration(0)
 	properties := ServiceProperties{
 		UnitProperties: UnitProperties{
-			Description:            "original",
-			MemoryMaxBytes:         &memoryMax,
-			CPUQuotaPercent:        &cpuQuota,
-			FileDescriptorStoreMax: &fdStoreMax,
-			FileDescriptors:        []FileDescriptor{{Name: "input", Number: 3}},
-			After:                  []UnitName{UnitName("network.target")},
+			Description:       "original",
+			MemoryMaxBytes:    &memoryMax,
+			CPUQuotaPerSecond: &cpuQuota,
+			After:             []UnitName{UnitName("network.target")},
 		},
-		ExecStart:   []ExecCommand{{Path: "/bin/demo", Args: []string{"demo", "original"}}},
-		Environment: map[string]string{"KEY": "original"},
+		ExecStart:              []ExecCommand{{Path: "/bin/demo", Args: []string{"demo", "original"}}},
+		Environment:            map[string]string{"KEY": "original"},
+		TimeoutStart:           &timeoutStart,
+		FileDescriptorStoreMax: &fdStoreMax,
+		FileDescriptors:        []FileDescriptor{{Name: "input", Number: 3}},
 	}
 	unit, err := NewTransientService(UnitName("demo.service"), properties)
 	if err != nil {
@@ -127,20 +204,22 @@ func TestTransientServiceOwnsProperties(t *testing.T) {
 	properties.FileDescriptors[0].Name = "mutated"
 	properties.After[0] = UnitName("mutated.target")
 	memoryMax = 2048
-	cpuQuota = 50
+	cpuQuota = time.Second
 	fdStoreMax = 4
+	timeoutStart = time.Second
 
 	want := ServiceProperties{
 		UnitProperties: UnitProperties{
-			Description:            "original",
-			MemoryMaxBytes:         uint64Pointer(1024),
-			CPUQuotaPercent:        float64Pointer(25),
-			FileDescriptorStoreMax: uint64Pointer(2),
-			FileDescriptors:        []FileDescriptor{{Name: "input", Number: 3}},
-			After:                  []UnitName{UnitName("network.target")},
+			Description:       "original",
+			MemoryMaxBytes:    uint64Pointer(1024),
+			CPUQuotaPerSecond: durationPointer(250 * time.Millisecond),
+			After:             []UnitName{UnitName("network.target")},
 		},
-		ExecStart:   []ExecCommand{{Path: "/bin/demo", Args: []string{"demo", "original"}}},
-		Environment: map[string]string{"KEY": "original"},
+		ExecStart:              []ExecCommand{{Path: "/bin/demo", Args: []string{"demo", "original"}}},
+		Environment:            map[string]string{"KEY": "original"},
+		TimeoutStart:           durationPointer(0),
+		FileDescriptorStoreMax: uint32Pointer(2),
+		FileDescriptors:        []FileDescriptor{{Name: "input", Number: 3}},
 	}
 	if unit.Service == nil || !reflect.DeepEqual(*unit.Service, want) {
 		t.Fatalf("owned service = %#v, want %#v", unit.Service, want)
@@ -175,11 +254,13 @@ func TestTransientUnitRequiresMatchingSingleKind(t *testing.T) {
 	service := ServiceProperties{ExecStart: []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}}}
 	scope := ScopeProperties{PIDs: []int{42}}
 	tests := map[string]TransientUnit{
-		"neither":        {Name: UnitName("demo.service")},
-		"both":           {Name: UnitName("demo.service"), Service: &service, Scope: &scope},
-		"service suffix": {Name: UnitName("demo.scope"), Service: &service},
-		"scope suffix":   {Name: UnitName("demo.service"), Scope: &scope},
-		"invalid name":   {Name: UnitName("invalid"), Service: &service},
+		"neither":          {Name: UnitName("demo.service")},
+		"both":             {Name: UnitName("demo.service"), Service: &service, Scope: &scope},
+		"service suffix":   {Name: UnitName("demo.scope"), Service: &service},
+		"scope suffix":     {Name: UnitName("demo.service"), Scope: &scope},
+		"invalid name":     {Name: UnitName("invalid"), Service: &service},
+		"service template": {Name: UnitName("demo@.service"), Service: &service},
+		"scope template":   {Name: UnitName("demo@.scope"), Scope: &scope},
 	}
 	for name, unit := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -197,5 +278,6 @@ func TestTransientUnitRequiresMatchingSingleKind(t *testing.T) {
 	}
 }
 
-func uint64Pointer(value uint64) *uint64    { return &value }
-func float64Pointer(value float64) *float64 { return &value }
+func uint64Pointer(value uint64) *uint64                 { return &value }
+func uint32Pointer(value uint32) *uint32                 { return &value }
+func durationPointer(value time.Duration) *time.Duration { return &value }
