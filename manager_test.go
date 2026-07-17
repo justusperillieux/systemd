@@ -46,12 +46,22 @@ func TestJobModeValidation(t *testing.T) {
 func TestUnitStateValidation(t *testing.T) {
 	t.Parallel()
 
-	valid := UnitState{
-		Name:   UnitName("demo.service"),
-		Load:   LoadStateLoaded,
-		Active: ActiveStateActive,
-		Sub:    "running",
+	for _, load := range []LoadState{
+		LoadStateStub,
+		LoadStateLoaded,
+		LoadStateNotFound,
+		LoadStateBadSetting,
+		LoadStateError,
+		LoadStateMerged,
+		LoadStateMasked,
+	} {
+		state := UnitState{Name: UnitName("demo.service"), Load: load, Active: ActiveStateActive, Sub: "running"}
+		if err := state.Validate(); err != nil {
+			t.Fatalf("UnitState(load=%q).Validate() = %v", load, err)
+		}
 	}
+
+	valid := UnitState{Name: UnitName("demo.service"), Load: LoadStateLoaded, Active: ActiveStateActive, Sub: "running"}
 	if err := valid.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +84,7 @@ func TestUnitStateValidation(t *testing.T) {
 func TestJobAndResultValidation(t *testing.T) {
 	t.Parallel()
 
+	var _ uint32 = Job{}.ID
 	job := Job{ID: 42, Unit: UnitName("demo.service")}
 	if err := job.Validate(); err != nil {
 		t.Fatal(err)
@@ -84,7 +95,21 @@ func TestJobAndResultValidation(t *testing.T) {
 		}
 	}
 
-	for _, outcome := range []JobOutcome{JobOutcomeDone, JobOutcomeCanceled, JobOutcomeTimeout, JobOutcomeFailed, JobOutcomeDependency, JobOutcomeSkipped} {
+	for _, outcome := range []JobOutcome{
+		JobOutcomeDone,
+		JobOutcomeCanceled,
+		JobOutcomeTimeout,
+		JobOutcomeFailed,
+		JobOutcomeDependency,
+		JobOutcomeSkipped,
+		JobOutcomeInvalid,
+		JobOutcomeAssert,
+		JobOutcomeUnsupported,
+		JobOutcomeCollected,
+		JobOutcomeOnce,
+		JobOutcomeFrozen,
+		JobOutcomeConcurrency,
+	} {
 		result := JobResult{Job: job, Outcome: outcome}
 		if err := result.Validate(); err != nil {
 			t.Fatalf("JobResult(%q).Validate() = %v", outcome, err)
