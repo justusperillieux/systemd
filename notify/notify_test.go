@@ -72,7 +72,7 @@ func TestClientNormalizesAbstractSocketAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	t.Cleanup(func() { _ = client.Close() })
 
 	if got := dialer.addresses(); !reflect.DeepEqual(got, []string{"\x00service-notify"}) {
 		t.Fatalf("dialed addresses = %q, want abstract address", got)
@@ -133,7 +133,7 @@ func TestClientRejectsMultilineOrInvalidStatusWithoutWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	t.Cleanup(func() { _ = client.Close() })
 
 	invalidUTF8 := string([]byte{utf8.RuneSelf})
 	for _, status := range []string{"line one\nline two", "line one\rline two", "contains\x00nul", invalidUTF8} {
@@ -169,7 +169,7 @@ func TestClientReportsShortDatagramWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	t.Cleanup(func() { _ = client.Close() })
 	if err := client.Ready(); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatalf("Ready() = %v, want io.ErrShortWrite", err)
 	}

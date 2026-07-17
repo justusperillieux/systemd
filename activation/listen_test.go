@@ -56,7 +56,7 @@ func TestFromEnvironmentUsesUnknownForMissingNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listeners.Close()
+	t.Cleanup(func() { _ = listeners.Close() })
 	want := []custody.Descriptor{{Name: UnknownName, Number: 30}, {Name: UnknownName, Number: 40}}
 	if got := listeners.Descriptors(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Descriptors() = %#v, want %#v", got, want)
@@ -76,7 +76,7 @@ func TestFromEnvironmentIgnoresVariablesForAnotherProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listeners.Close()
+	t.Cleanup(func() { _ = listeners.Close() })
 	if listeners.Len() != 0 {
 		t.Fatalf("Len() = %d, want 0", listeners.Len())
 	}
@@ -99,7 +99,7 @@ func TestFromEnvironmentWithoutListenPIDReturnsEmptyAndScrubs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listeners.Close()
+	t.Cleanup(func() { _ = listeners.Close() })
 	if listeners.Len() != 0 {
 		t.Fatalf("Len() = %d, want 0", listeners.Len())
 	}
@@ -116,7 +116,7 @@ func TestFromEnvironmentMatchingPIDWithoutFDsReturnsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listeners.Close()
+	t.Cleanup(func() { _ = listeners.Close() })
 	if listeners.Len() != 0 {
 		t.Fatalf("Len() = %d, want 0", listeners.Len())
 	}
