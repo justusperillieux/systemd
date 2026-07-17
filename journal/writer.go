@@ -16,10 +16,11 @@ const (
 	SocketPath = "/run/systemd/journal/socket"
 	// MaxFieldNameBytes follows the journal's field-name limit.
 	MaxFieldNameBytes = 64
-	// MaxFieldValueBytes is this package's defensive bound for one value.
-	MaxFieldValueBytes = 1 << 20
 	// MaxEntryBytes is this package's defensive bound for one encoded entry.
 	MaxEntryBytes = 1 << 20
+	// MaxFieldValueBytes leaves room in MaxEntryBytes for a maximum-length
+	// field name and binary framing.
+	MaxFieldValueBytes = MaxEntryBytes - MaxFieldNameBytes - 10
 )
 
 var (
@@ -150,7 +151,7 @@ func encodeEntry(fields []Field) ([]byte, error) {
 }
 
 func validFieldName(name string) bool {
-	if name == "" || len(name) > MaxFieldNameBytes || name[0] == '_' {
+	if name == "" || len(name) > MaxFieldNameBytes || name[0] == '_' || (name[0] >= '0' && name[0] <= '9') {
 		return false
 	}
 	for index := 0; index < len(name); index++ {
