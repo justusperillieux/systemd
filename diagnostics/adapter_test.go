@@ -157,6 +157,40 @@ func TestCollectRejectsUnsafePropertiesWithoutLeakingValues(t *testing.T) {
 	}
 }
 
+func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
+	observation := validManagerSnapshot()
+	observation.Properties = []Property{{Name: PropertyDescription, Value: "password quoted-property-secret"}}
+	adapter := mustAdapter(t,
+		managerReaderFunc(func(context.Context, systemd.UnitName) (ManagerSnapshot, error) {
+			return observation, nil
+		}),
+		journalReaderFunc(func(context.Context, systemd.UnitName, int) ([]JournalLine, error) {
+			return []JournalLine{
+				{Message: `{"token":"json-secret","password":"quoted-secret"}`},
+				{Message: "worker --api-key cli-secret"},
+				{Message: `{"authorization":"Basic basic-secret"}`},
+			}, nil
+		}),
+	)
+
+	pack, err := adapter.Collect(context.Background(), "demo.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pack.Redacted {
+		t.Fatal("Redacted = false, want true")
+	}
+	encoded, err := json.Marshal(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"quoted-property-secret", "json-secret", "quoted-secret", "cli-secret", "basic-secret"} {
+		if strings.Contains(string(encoded), secret) {
+			t.Fatalf("encoded pack leaked %q: %s", secret, encoded)
+		}
+	}
+}
+
 func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: strings.Repeat("p", MaxPropertyValueBytes+50)}}
@@ -257,6 +291,9 @@ func TestCollectRejectsInvalidManagerSnapshotsBeforeReadingJournal(t *testing.T)
 	for name, mutate := range map[string]func(*ManagerSnapshot){
 		"different unit": func(snapshot *ManagerSnapshot) { snapshot.State.Name = "other.service" },
 		"invalid state":  func(snapshot *ManagerSnapshot) { snapshot.State.Sub = "" },
+		"unsafe sub state": func(snapshot *ManagerSnapshot) {
+			snapshot.State.Sub = "token=state-secret"
+		},
 		"invalid result": func(snapshot *ManagerSnapshot) { snapshot.Result = "success\nSECRET=value" },
 		"duplicate property": func(snapshot *ManagerSnapshot) {
 			snapshot.Properties = []Property{{Name: PropertyUser, Value: "a"}, {Name: PropertyUser, Value: "b"}}
