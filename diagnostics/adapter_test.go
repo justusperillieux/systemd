@@ -244,6 +244,20 @@ func TestRedactSecretsBoundsTopLevelAndProxyHeaderValues(t *testing.T) {
 	}
 }
 
+func TestRedactSecretsPreservesUnenclosedAssignmentSuffix(t *testing.T) {
+	for name, input := range map[string]string{
+		"cookie":        "event cookie=session-value status=ok",
+		"authorization": "event authorization=digest-value status=ok",
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := "event " + name + "=[REDACTED] status=ok"
+			if got := redactSecrets(input); got != want {
+				t.Fatalf("redactSecrets() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: strings.Repeat("p", MaxPropertyValueBytes+50)}}
