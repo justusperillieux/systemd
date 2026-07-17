@@ -1,0 +1,316 @@
+package journal
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"reflect"
+	"sync"
+	"testing"
+)
+
+func TestWriterEncodesStructuredFieldsInOrder(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := []Field{
+		{Name: "MESSAGE", Value: []byte("ready")},
+		{Name: "PRIORITY", Value: []byte("5")},
+		{Name: "TAG", Value: []byte("first")},
+		{Name: "TAG", Value: []byte("second")},
+	}
+	if err := writer.Send(fields...); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte("MESSAGE=ready\nPRIORITY=5\nTAG=first\nTAG=second\n")
+	if got := sink.datagrams(); !reflect.DeepEqual(got, [][]byte{want}) {
+		t.Fatalf("datagrams = %q, want %q", got, [][]byte{want})
+	}
+}
+
+func TestWriterUsesNativeBinaryEncodingForNewlines(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := []byte{'a', '\n', 0, 'b', 0xff}
+	if err := writer.Send(Field{Name: "MESSAGE", Value: value}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := append([]byte("MESSAGE\n"), littleEndianLength(len(value))...)
+	want = append(want, value...)
+	want = append(want, '\n')
+	if got := sink.datagrams(); !reflect.DeepEqual(got, [][]byte{want}) {
+		t.Fatalf("datagrams = %v, want %v", got, [][]byte{want})
+	}
+}
+
+func TestWriterPreservesNULInSimpleFieldEncoding(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := []byte{'a', 0, 'b'}
+	if err := writer.Send(Field{Name: "BINARY", Value: value}); err != nil {
+		t.Fatal(err)
+	}
+	want := append([]byte("BINARY="), value...)
+	want = append(want, '\n')
+	if got := sink.datagrams(); !reflect.DeepEqual(got, [][]byte{want}) {
+		t.Fatalf("datagrams = %v, want %v", got, [][]byte{want})
+	}
+}
+
+func TestWriterImplementsIOWriterAsMESSAGE(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output io.Writer = writer
+	message := []byte("first line\nsecond line\x00")
+	written, err := output.Write(message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if written != len(message) {
+		t.Fatalf("Write() = %d bytes, want %d", written, len(message))
+	}
+	want := append([]byte("MESSAGE\n"), littleEndianLength(len(message))...)
+	want = append(want, message...)
+	want = append(want, '\n')
+	if got := sink.datagrams(); !reflect.DeepEqual(got, [][]byte{want}) {
+		t.Fatalf("datagrams = %v, want %v", got, [][]byte{want})
+	}
+}
+
+func TestWriterRejectsInvalidFieldNamesWithoutWriting(t *testing.T) {
+	t.Parallel()
+
+	tooLong := bytes.Repeat([]byte{'A'}, MaxFieldNameBytes+1)
+	invalid := []string{
+		"",
+		"_PID",
+		"lowercase",
+		"HAS-DASH",
+		"HAS=EQUALS",
+		"HAS\nNEWLINE",
+		string([]byte{'A', 0xff}),
+		string(tooLong),
+	}
+	for _, name := range invalid {
+		name := name
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			sink := &fakeWriter{}
+			writer, err := NewWriter(sink)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Send(Field{Name: name, Value: []byte("value")}); !errors.Is(err, ErrInvalidField) {
+				t.Fatalf("Send() = %v, want ErrInvalidField", err)
+			}
+			if got := sink.datagrams(); len(got) != 0 {
+				t.Fatalf("datagrams = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestWriterAcceptsDocumentedUserFieldAlphabet(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "FIELD_09"
+	if err := writer.Send(Field{Name: name}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sink.datagrams(); !reflect.DeepEqual(got, [][]byte{[]byte("FIELD_09=\n")}) {
+		t.Fatalf("datagrams = %q", got)
+	}
+}
+
+func TestWriterEnforcesFieldAndEntrySizeBounds(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		fields []Field
+	}{
+		{
+			name:   "field value",
+			fields: []Field{{Name: "MESSAGE", Value: make([]byte, MaxFieldValueBytes+1)}},
+		},
+		{
+			name: "whole entry",
+			fields: []Field{
+				{Name: "FIRST", Value: make([]byte, MaxEntryBytes/2)},
+				{Name: "SECOND", Value: make([]byte, MaxEntryBytes/2)},
+			},
+		},
+	}
+	for _, test := range tests {
+		test := test
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			sink := &fakeWriter{}
+			writer, err := NewWriter(sink)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Send(test.fields...); !errors.Is(err, ErrEntryTooLarge) {
+				t.Fatalf("Send() = %v, want ErrEntryTooLarge", err)
+			}
+			if len(sink.datagrams()) != 0 {
+				t.Fatal("oversized entry was written")
+			}
+		})
+	}
+}
+
+func TestWriterRejectsEmptyEntryAndNilSink(t *testing.T) {
+	t.Parallel()
+
+	if _, err := NewWriter(nil); !errors.Is(err, ErrInvalidWriter) {
+		t.Fatalf("NewWriter(nil) = %v, want ErrInvalidWriter", err)
+	}
+	writer, err := NewWriter(&fakeWriter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Send(); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Send() = %v, want ErrInvalidEntry", err)
+	}
+}
+
+func TestWriterReportsShortDatagramWrites(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{writeLength: 1}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Send(Field{Name: "MESSAGE", Value: []byte("ready")}); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("Send() = %v, want io.ErrShortWrite", err)
+	}
+}
+
+func TestWriterCloseIsIdempotentAndPreventsFurtherWrites(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("second Close() = %v", err)
+	}
+	if got := sink.closeCount(); got != 1 {
+		t.Fatalf("sink close calls = %d, want 1", got)
+	}
+	if _, err := writer.Write([]byte("after close")); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("Write() after Close = %v, want io.ErrClosedPipe", err)
+	}
+}
+
+func TestWriterSerializesConcurrentEntriesAsWholeDatagrams(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const writers = 32
+	var wait sync.WaitGroup
+	wait.Add(writers)
+	for index := 0; index < writers; index++ {
+		go func() {
+			defer wait.Done()
+			if err := writer.Send(Field{Name: "MESSAGE", Value: []byte("one entry")}); err != nil {
+				t.Errorf("Send() = %v", err)
+			}
+		}()
+	}
+	wait.Wait()
+	got := sink.datagrams()
+	if len(got) != writers {
+		t.Fatalf("datagram count = %d, want %d", len(got), writers)
+	}
+	for _, datagram := range got {
+		if !bytes.Equal(datagram, []byte("MESSAGE=one entry\n")) {
+			t.Fatalf("partial datagram = %q", datagram)
+		}
+	}
+}
+
+func littleEndianLength(length int) []byte {
+	encoded := make([]byte, 8)
+	binary.LittleEndian.PutUint64(encoded, uint64(length))
+	return encoded
+}
+
+type fakeWriter struct {
+	mu          sync.Mutex
+	writes      [][]byte
+	writeLength int
+	writeErr    error
+	closeCalls  int
+}
+
+func (writer *fakeWriter) Write(datagram []byte) (int, error) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.writes = append(writer.writes, append([]byte(nil), datagram...))
+	length := len(datagram)
+	if writer.writeLength != 0 {
+		length = writer.writeLength
+	}
+	return length, writer.writeErr
+}
+
+func (writer *fakeWriter) Close() error {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.closeCalls++
+	return nil
+}
+
+func (writer *fakeWriter) datagrams() [][]byte {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	result := make([][]byte, len(writer.writes))
+	for index, datagram := range writer.writes {
+		result[index] = append([]byte(nil), datagram...)
+	}
+	return result
+}
+
+func (writer *fakeWriter) closeCount() int {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	return writer.closeCalls
+}
