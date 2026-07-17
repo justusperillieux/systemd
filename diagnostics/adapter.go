@@ -44,13 +44,16 @@ var (
 
 const credentialNamePattern = `password|passwd|token|access[-_]?token|refresh[-_]?token|secret|client[-_]?secret|credential|api[-_]?key|private[-_]?key|session[-_]?id|cookie`
 const sensitiveNamePattern = credentialNamePattern + `|authorization`
+const digestParameterPattern = `[A-Za-z0-9_-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\])*"|[^, \t\r\n]+)`
 
 var (
-	headerCredentialPrefix = regexp.MustCompile(`(?i)(?:proxy-authorization|authorization|cookie)\b[ \t]*[:=][ \t]*`)
-	doubleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)")((?:\\.|[^"\\])*)`)
-	singleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)')((?:\\.|[^'\\])*)`)
-	unquotedCredential     = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+))[^"'[:space:],;}]+`)
-	bearerPattern          = regexp.MustCompile(`(?i)\bbearer[[:space:]]+[^"'[:space:],;}]+`)
+	headerCredentialPrefix        = regexp.MustCompile(`(?i)(?:proxy-authorization|authorization|cookie)\b[ \t]*[:=][ \t]*`)
+	multipartCookieAssignment     = regexp.MustCompile(`(?i)(\bcookie[ \t]*=[ \t]*)[^; \t\r\n]+(?:[ \t]*;[ \t]*[^; \t\r\n]+)+`)
+	digestAuthorizationAssignment = regexp.MustCompile(`(?i)(\b(?:proxy-)?authorization[ \t]*=[ \t]*)digest\b[ \t]+` + digestParameterPattern + `(?:[ \t]*,[ \t]*` + digestParameterPattern + `)*`)
+	doubleQuotedCredential        = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)")((?:\\.|[^"\\])*)`)
+	singleQuotedCredential        = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)')((?:\\.|[^'\\])*)`)
+	unquotedCredential            = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+))[^"'[:space:],;}]+`)
+	bearerPattern                 = regexp.MustCompile(`(?i)\bbearer[[:space:]]+[^"'[:space:],;}]+`)
 )
 
 // PropertyName identifies one explicitly admitted systemd property.
@@ -427,6 +430,8 @@ func redactSecrets(text string) string {
 }
 
 func redactNonHeaderSecrets(text string) string {
+	text = multipartCookieAssignment.ReplaceAllString(text, `${1}[REDACTED]`)
+	text = digestAuthorizationAssignment.ReplaceAllString(text, `${1}[REDACTED]`)
 	text = bearerPattern.ReplaceAllString(text, "Bearer [REDACTED]")
 	text = doubleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
 	text = singleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
