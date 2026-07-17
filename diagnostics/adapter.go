@@ -43,8 +43,8 @@ var (
 )
 
 var (
-	authorizationPattern = regexp.MustCompile(`(?i)(\bauthorization[[:space:]]*[:=][[:space:]]*)[^\r\n]+`)
-	credentialPattern    = regexp.MustCompile(`(?i)(\b(password|passwd|token|secret|credential|api[-_]?key)\b[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+`)
+	authorizationPattern = regexp.MustCompile(`(?i)(["']?\bauthorization\b["']?[[:space:]]*[:=][[:space:]]*["']?)[^"'\r\n},;]+`)
+	credentialPattern    = regexp.MustCompile(`(?i)(["']?\b(password|passwd|token|access[-_]?token|refresh[-_]?token|secret|client[-_]?secret|credential|api[-_]?key|private[-_]?key|session[-_]?id|cookie)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)["']?)[^"'[:space:],;}]+`)
 	bearerPattern        = regexp.MustCompile(`(?i)\bbearer[[:space:]]+[^[:space:],;]+`)
 )
 
@@ -241,6 +241,9 @@ func validateManagerSnapshot(name systemd.UnitName, snapshot ManagerSnapshot) er
 	if snapshot.State.Name != name {
 		return fmt.Errorf("%w: requested unit %q, got %q", ErrInvalidSnapshot, name, snapshot.State.Name)
 	}
+	if !validLabel(string(snapshot.State.Load), false) || !validLabel(string(snapshot.State.Active), false) || !validLabel(snapshot.State.Sub, false) {
+		return fmt.Errorf("%w: unsafe unit state label", ErrInvalidSnapshot)
+	}
 	if !validResult(snapshot.Result) {
 		return fmt.Errorf("%w: invalid result", ErrInvalidSnapshot)
 	}
@@ -258,7 +261,7 @@ func validateManagerSnapshot(name systemd.UnitName, snapshot ManagerSnapshot) er
 	seenProperties := make(map[PropertyName]struct{}, len(snapshot.Properties))
 	for _, property := range snapshot.Properties {
 		if !safeProperty(property.Name) {
-			return fmt.Errorf("%w: %w %q", ErrInvalidSnapshot, ErrUnsafeProperty, property.Name)
+			return fmt.Errorf("%w: %w", ErrInvalidSnapshot, ErrUnsafeProperty)
 		}
 		if _, duplicate := seenProperties[property.Name]; duplicate {
 			return fmt.Errorf("%w: duplicate property %q", ErrInvalidSnapshot, property.Name)
@@ -286,10 +289,17 @@ func safeProperty(name PropertyName) bool {
 }
 
 func validResult(result string) bool {
-	if len(result) > systemd.MaxUnitNameBytes || !utf8.ValidString(result) {
+	return validLabel(result, true)
+}
+
+func validLabel(label string, allowEmpty bool) bool {
+	if label == "" {
+		return allowEmpty
+	}
+	if len(label) > systemd.MaxUnitNameBytes || !utf8.ValidString(label) {
 		return false
 	}
-	for _, character := range result {
+	for _, character := range label {
 		if character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || character == '-' || character == '_' || character == '.' {
 			continue
 		}
