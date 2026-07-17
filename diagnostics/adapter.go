@@ -44,9 +44,10 @@ var (
 
 const credentialNamePattern = `password|passwd|token|access[-_]?token|refresh[-_]?token|secret|client[-_]?secret|credential|api[-_]?key|private[-_]?key|session[-_]?id|cookie`
 const sensitiveNamePattern = credentialNamePattern + `|authorization`
+const redactionPlaceholder = "\x00REDACTED\x00"
 
 var (
-	headerCredential       = regexp.MustCompile(`(?i)((?:^|[[:space:]])(?:authorization|cookie)\b[[:space:]]*[:=][[:space:]]*)[^\r\n]*`)
+	headerCredential       = regexp.MustCompile(`(?i)((?:^|[[:space:]({\x5b])(?:authorization|cookie)\b[[:space:]]*[:=][[:space:]]*)[^\r\n)}\x5d]*`)
 	doubleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)")((?:\\.|[^"\\])*)`)
 	singleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)')((?:\\.|[^'\\])*)`)
 	unquotedCredential     = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+))[^"'[:space:],;}]+`)
@@ -400,11 +401,12 @@ func addText(budget *textBudget, text string, fieldLimit int, pack *Pack) string
 }
 
 func redactSecrets(text string) string {
+	text = bearerPattern.ReplaceAllString(text, "Bearer "+redactionPlaceholder)
+	text = doubleQuotedCredential.ReplaceAllString(text, `${1}`+redactionPlaceholder)
+	text = singleQuotedCredential.ReplaceAllString(text, `${1}`+redactionPlaceholder)
+	text = unquotedCredential.ReplaceAllString(text, `${1}`+redactionPlaceholder)
 	text = headerCredential.ReplaceAllString(text, `${1}[REDACTED]`)
-	text = bearerPattern.ReplaceAllString(text, "Bearer [REDACTED]")
-	text = doubleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
-	text = singleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
-	return unquotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
+	return strings.ReplaceAll(text, redactionPlaceholder, "[REDACTED]")
 }
 
 func truncateUTF8(text string, limit int) (string, bool) {
