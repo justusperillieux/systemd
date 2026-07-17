@@ -21,5 +21,5 @@ func (systemDialer) DialUnixgram(address string) (Datagram, error) {
 // NewSystem constructs a client from the current process environment and the
 // native Linux Unix datagram transport.
 func NewSystem() (*Client, error) {
-	return New(systemDialer{}, systemEnvironment{})
+	return NewWithMonotonicClock(systemDialer{}, systemEnvironment{}, SystemClock{})
 }

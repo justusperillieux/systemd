@@ -40,7 +40,8 @@ type Environment interface {
 	Unsetenv(key string) error
 }
 
-// Datagram is one connected Unix datagram transport.
+// Datagram is one connected Unix datagram transport. Close must be safe to
+// call concurrently with Write and must interrupt a blocked Write.
 type Datagram interface {
 	io.Writer
 	io.Closer
@@ -63,6 +64,12 @@ type Clock interface {
 	NewTicker(interval time.Duration) Ticker
 }
 
+// MonotonicClock reports microseconds from the operating system's monotonic
+// clock for the systemd notify-reload protocol.
+type MonotonicClock interface {
+	MonotonicMicroseconds() (uint64, error)
+}
+
 // SystemClock creates real wall-clock tickers.
 type SystemClock struct{}
 
@@ -80,18 +87,26 @@ func (ticker realTicker) C() <-chan time.Time { return ticker.Ticker.C }
 // Client owns an optional connected notification socket. A Client must not be
 // copied after first use.
 type Client struct {
-	mu          sync.Mutex
-	datagram    Datagram
-	environment Environment
-	enabled     bool
-	closed      bool
+	mu             sync.Mutex
+	writeMu        sync.Mutex
+	datagram       Datagram
+	environment    Environment
+	monotonicClock MonotonicClock
+	enabled        bool
+	closed         bool
 }
 
 // New reads and always scrubs NOTIFY_SOCKET, then connects through dialer. A
 // missing NOTIFY_SOCKET returns a disabled client whose notification methods
 // are no-ops.
 func New(dialer Dialer, environment Environment) (*Client, error) {
-	if dialer == nil || environment == nil {
+	return NewWithMonotonicClock(dialer, environment, SystemClock{})
+}
+
+// NewWithMonotonicClock behaves like New and injects the monotonic clock used
+// by Reloading.
+func NewWithMonotonicClock(dialer Dialer, environment Environment, monotonicClock MonotonicClock) (*Client, error) {
+	if dialer == nil || environment == nil || monotonicClock == nil {
 		return nil, ErrInvalidClient
 	}
 	address, exists := environment.LookupEnv(notifySocketEnvironment)
@@ -99,7 +114,7 @@ func New(dialer Dialer, environment Environment) (*Client, error) {
 		if err := environment.Unsetenv(notifySocketEnvironment); err != nil {
 			return nil, err
 		}
-		return &Client{environment: environment}, nil
+		return &Client{environment: environment, monotonicClock: monotonicClock}, nil
 	}
 
 	normalized, addressErr := normalizeSocketAddress(address)
@@ -117,7 +132,12 @@ func New(dialer Dialer, environment Environment) (*Client, error) {
 	if unsetErr != nil {
 		return nil, errors.Join(unsetErr, datagram.Close())
 	}
-	return &Client{datagram: datagram, environment: environment, enabled: true}, nil
+	return &Client{
+		datagram:       datagram,
+		environment:    environment,
+		monotonicClock: monotonicClock,
+		enabled:        true,
+	}, nil
 }
 
 // Enabled reports whether the client has a notification socket.
@@ -153,14 +173,23 @@ func (client *Client) MainPID(processID int) error {
 func (client *Client) Watchdog() error { return client.send("WATCHDOG=1") }
 
 // Reloading reports that configuration reload has begun.
-func (client *Client) Reloading() error { return client.send("RELOADING=1") }
+func (client *Client) Reloading() error {
+	return client.sendDynamic(func() (string, error) {
+		microseconds, err := client.monotonicClock.MonotonicMicroseconds()
+		if err != nil {
+			return "", err
+		}
+		return "RELOADING=1\nMONOTONIC_USEC=" + strconv.FormatUint(microseconds, 10), nil
+	})
+}
 
 // Stopping reports that service shutdown has begun.
 func (client *Client) Stopping() error { return client.send("STOPPING=1") }
 
 // RunWatchdog reads and always scrubs WATCHDOG_USEC and WATCHDOG_PID. When
 // enabled for the current process, it pings at half the configured interval
-// until cancellation or a send failure.
+// until cancellation or a send failure. Cancellation closes the Client so a
+// blocked transport write is interrupted.
 func (client *Client) RunWatchdog(ctx context.Context, clock Clock) error {
 	if client == nil || client.environment == nil || ctx == nil || clock == nil {
 		return ErrInvalidClient
@@ -180,12 +209,25 @@ func (client *Client) RunWatchdog(ctx context.Context, clock Clock) error {
 		return ErrInvalidClient
 	}
 	defer ticker.Stop()
+	closeComplete := make(chan struct{})
+	stopClose := context.AfterFunc(ctx, func() {
+		_ = client.Close()
+		close(closeComplete)
+	})
+	defer func() {
+		if !stopClose() {
+			<-closeComplete
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C():
 			if err := client.Watchdog(); err != nil {
+				if contextErr := ctx.Err(); contextErr != nil {
+					return contextErr
+				}
 				return err
 			}
 		}
@@ -198,32 +240,47 @@ func (client *Client) Close() error {
 		return nil
 	}
 	client.mu.Lock()
-	defer client.mu.Unlock()
 	if client.closed {
+		client.mu.Unlock()
 		return nil
 	}
 	client.closed = true
 	client.enabled = false
-	if client.datagram == nil {
+	datagram := client.datagram
+	client.mu.Unlock()
+	if datagram == nil {
 		return nil
 	}
-	return client.datagram.Close()
+	return datagram.Close()
 }
 
 func (client *Client) send(state string) error {
+	return client.sendDynamic(func() (string, error) { return state, nil })
+}
+
+func (client *Client) sendDynamic(state func() (string, error)) error {
 	if client == nil {
 		return io.ErrClosedPipe
 	}
+	client.writeMu.Lock()
+	defer client.writeMu.Unlock()
 	client.mu.Lock()
-	defer client.mu.Unlock()
 	if client.closed {
+		client.mu.Unlock()
 		return io.ErrClosedPipe
 	}
 	if !client.enabled {
+		client.mu.Unlock()
 		return nil
 	}
-	written, err := client.datagram.Write([]byte(state))
-	if written != len(state) {
+	datagram := client.datagram
+	client.mu.Unlock()
+	payload, err := state()
+	if err != nil {
+		return err
+	}
+	written, err := datagram.Write([]byte(payload))
+	if written != len(payload) {
 		return errors.Join(err, io.ErrShortWrite)
 	}
 	return err
