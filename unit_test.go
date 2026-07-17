@@ -100,6 +100,7 @@ func TestNewDirectiveAcceptsEmptyAndMaximumValues(t *testing.T) {
 	}{
 		{key: "Environment", value: ""},
 		{key: "ExecStart", value: "/bin/true --flag=value"},
+		{key: "Description", value: `ends with \\`},
 		{key: "Description", value: strings.Repeat("a", MaxDirectiveValueBytes)},
 	}
 	for _, test := range tests {
@@ -131,11 +132,13 @@ func TestNewDirectiveRejectsUnsafeValues(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
-		"newline injection":         "/bin/true\nEnvironment=BAD=1",
-		"carriage return injection": "/bin/true\rEnvironment=BAD=1",
-		"nul":                       "before\x00after",
-		"invalid UTF-8":             string([]byte{'v', 0xff}),
-		"over maximum":              strings.Repeat("a", MaxDirectiveValueBytes+1),
+		"newline injection":          "/bin/true\nEnvironment=BAD=1",
+		"carriage return injection":  "/bin/true\rEnvironment=BAD=1",
+		"nul":                        "before\x00after",
+		"invalid UTF-8":              string([]byte{'v', 0xff}),
+		"trailing line continuation": `value\`,
+		"odd trailing backslashes":   `value\\\`,
+		"over maximum":               strings.Repeat("a", MaxDirectiveValueBytes+1),
 	}
 	for name, value := range tests {
 		name, value := name, value

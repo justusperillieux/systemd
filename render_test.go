@@ -98,6 +98,21 @@ func TestRenderRejectsInvalidDirectValuesBeforeWriting(t *testing.T) {
 			unit: Unit{Name: "demo.service", Sections: []Section{{Name: "Service", Directives: []Directive{{Key: "ExecStart", Value: "/bin/true\nEnvironment=BAD=1"}}}}},
 			want: ErrInvalidDirective,
 		},
+		{
+			name: "adjacent directive line continuation",
+			unit: Unit{Name: "demo.service", Sections: []Section{{Name: "Service", Directives: []Directive{
+				{Key: "Description", Value: `first\`},
+				{Key: "ExecStart", Value: "/bin/true"},
+			}}}},
+			want: ErrInvalidDirective,
+		},
+		{
+			name: "final directive line continuation",
+			unit: Unit{Name: "demo.service", Sections: []Section{{Name: "Unit", Directives: []Directive{
+				{Key: "Description", Value: `final\`},
+			}}}},
+			want: ErrInvalidDirective,
+		},
 	}
 	for _, test := range tests {
 		test := test
