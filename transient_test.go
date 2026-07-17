@@ -77,20 +77,20 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 		"multiple ExecStart": func(value *ServiceProperties) {
 			value.ExecStart = append(value.ExecStart, ExecCommand{Path: "/bin/true", Args: []string{"true"}})
 		},
-		"slice suffix":       func(value *ServiceProperties) { value.Slice = UnitName("demo.service") },
-		"slice template":     func(value *ServiceProperties) { value.Slice = UnitName("demo@.slice") },
-		"slice instance":     func(value *ServiceProperties) { value.Slice = UnitName("demo@blue.slice") },
-		"description":        func(value *ServiceProperties) { value.Description = "bad\ntext" },
-		"zero CPU quota":     func(value *ServiceProperties) { value.CPUQuotaPerSecond = &zeroQuota },
-		"negative CPU quota": func(value *ServiceProperties) { value.CPUQuotaPerSecond = &negative },
+		"slice suffix":        func(value *ServiceProperties) { value.Slice = UnitName("demo.service") },
+		"slice template":      func(value *ServiceProperties) { value.Slice = UnitName("demo@.slice") },
+		"slice instance":      func(value *ServiceProperties) { value.Slice = UnitName("demo@blue.slice") },
+		"slice initial dash":  func(value *ServiceProperties) { value.Slice = UnitName("-demo.slice") },
+		"slice trailing dash": func(value *ServiceProperties) { value.Slice = UnitName("demo-.slice") },
+		"slice double dash":   func(value *ServiceProperties) { value.Slice = UnitName("demo--child.slice") },
+		"description":         func(value *ServiceProperties) { value.Description = "bad\ntext" },
+		"zero CPU quota":      func(value *ServiceProperties) { value.CPUQuotaPerSecond = &zeroQuota },
+		"negative CPU quota":  func(value *ServiceProperties) { value.CPUQuotaPerSecond = &negative },
 		"fractional microsecond CPU quota": func(value *ServiceProperties) {
 			value.CPUQuotaPerSecond = &subMicrosecondQuota
 		},
 		"file descriptor": func(value *ServiceProperties) {
 			value.FileDescriptors = []FileDescriptor{{Name: "bad:name", Number: 3}}
-		},
-		"duplicate fd name": func(value *ServiceProperties) {
-			value.FileDescriptors = []FileDescriptor{{Name: "fd", Number: 3}, {Name: "fd", Number: 4}}
 		},
 		"dependency": func(value *ServiceProperties) { value.After = []UnitName{UnitName("invalid")} },
 		"template dependency": func(value *ServiceProperties) {
@@ -108,6 +108,22 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 				t.Fatalf("Validate() = %v, want %v", err, ErrInvalidProperties)
 			}
 		})
+	}
+}
+
+func TestServicePropertiesAcceptRootSliceAndRepeatedDescriptorNames(t *testing.T) {
+	t.Parallel()
+
+	properties := ServiceProperties{
+		UnitProperties: UnitProperties{Slice: UnitName("-.slice")},
+		ExecStart:      []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}},
+		FileDescriptors: []FileDescriptor{
+			{Name: "socket", Number: 3},
+			{Name: "socket", Number: 4},
+		},
+	}
+	if err := properties.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
 	}
 }
 
