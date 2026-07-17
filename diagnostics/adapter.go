@@ -44,10 +44,9 @@ var (
 
 const credentialNamePattern = `password|passwd|token|access[-_]?token|refresh[-_]?token|secret|client[-_]?secret|credential|api[-_]?key|private[-_]?key|session[-_]?id|cookie`
 const sensitiveNamePattern = credentialNamePattern + `|authorization`
-const redactionPlaceholder = "\x00REDACTED\x00"
 
 var (
-	headerCredential       = regexp.MustCompile(`(?i)((?:^|[[:space:]({\x5b])(?:authorization|cookie)\b[[:space:]]*[:=][[:space:]]*)[^\r\n)}\x5d]*`)
+	headerCredentialPrefix = regexp.MustCompile(`(?i)(?:proxy-authorization|authorization|cookie)\b[ \t]*[:=][ \t]*`)
 	doubleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)")((?:\\.|[^"\\])*)`)
 	singleQuotedCredential = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+)')((?:\\.|[^'\\])*)`)
 	unquotedCredential     = regexp.MustCompile(`(?i)(["']?\b(` + sensitiveNamePattern + `)\b["']?([[:space:]]*[:=][[:space:]]*|[[:space:]]+))[^"'[:space:],;}]+`)
@@ -401,12 +400,84 @@ func addText(budget *textBudget, text string, fieldLimit int, pack *Pack) string
 }
 
 func redactSecrets(text string) string {
-	text = bearerPattern.ReplaceAllString(text, "Bearer "+redactionPlaceholder)
-	text = doubleQuotedCredential.ReplaceAllString(text, `${1}`+redactionPlaceholder)
-	text = singleQuotedCredential.ReplaceAllString(text, `${1}`+redactionPlaceholder)
-	text = unquotedCredential.ReplaceAllString(text, `${1}`+redactionPlaceholder)
-	text = headerCredential.ReplaceAllString(text, `${1}[REDACTED]`)
-	return strings.ReplaceAll(text, redactionPlaceholder, "[REDACTED]")
+	var redacted strings.Builder
+	redacted.Grow(len(text))
+	cursor := 0
+	search := 0
+	for search < len(text) {
+		match := headerCredentialPrefix.FindStringIndex(text[search:])
+		if match == nil {
+			break
+		}
+		start, prefixEnd := search+match[0], search+match[1]
+		if !validHeaderBoundary(text, start) {
+			search = start + 1
+			continue
+		}
+
+		valueEnd := headerValueEnd(text, start, prefixEnd)
+		redacted.WriteString(redactNonHeaderSecrets(text[cursor:start]))
+		redacted.WriteString(text[start:prefixEnd])
+		redacted.WriteString("[REDACTED]")
+		cursor = valueEnd
+		search = valueEnd
+	}
+	redacted.WriteString(redactNonHeaderSecrets(text[cursor:]))
+	return redacted.String()
+}
+
+func redactNonHeaderSecrets(text string) string {
+	text = bearerPattern.ReplaceAllString(text, "Bearer [REDACTED]")
+	text = doubleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
+	text = singleQuotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
+	return unquotedCredential.ReplaceAllString(text, `${1}[REDACTED]`)
+}
+
+func validHeaderBoundary(text string, index int) bool {
+	if index == 0 {
+		return true
+	}
+	switch text[index-1] {
+	case ' ', '\t', '\r', '\n', '\v', '\f', '{', '[', '(':
+		return true
+	default:
+		return false
+	}
+}
+
+func headerValueEnd(text string, start, prefixEnd int) int {
+	lineEnd := len(text)
+	if offset := strings.IndexAny(text[prefixEnd:], "\r\n"); offset >= 0 {
+		lineEnd = prefixEnd + offset
+	}
+	closer := enclosingHeaderCloser(text, start)
+	if closer == 0 {
+		return lineEnd
+	}
+	if offset := strings.IndexByte(text[prefixEnd:lineEnd], closer); offset >= 0 {
+		return prefixEnd + offset
+	}
+	return lineEnd
+}
+
+func enclosingHeaderCloser(text string, start int) byte {
+	index := start - 1
+	for index >= 0 && (text[index] == ' ' || text[index] == '\t') {
+		index--
+	}
+	if index < 0 {
+		return 0
+	}
+	switch text[index] {
+	case '{':
+		return '}'
+	case '[':
+		return ']'
+	case '(':
+		return ')'
+	default:
+		return 0
+	}
 }
 
 func truncateUTF8(text string, limit int) (string, bool) {
