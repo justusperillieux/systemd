@@ -1,35 +1,53 @@
 # go-systemd
 
-Typed systemd units, transient services, journald, notify, sockets, and FD custody for Go.
+Typed, Grid-independent systemd integration for Go.
 
-> **Status:** Initial repository scaffold; the public API has not been implemented yet.
+> **Status:** Initial pre-1.0 implementation. Public contracts may still evolve.
 
 Module path: `github.com/justusschock/go-systemd`
 
 ## Scope
 
-Grid-independent systemd integration for unit rendering and control, transient units, sd-notify, journald, socket activation, and descriptor custody.
+The module provides:
+
+- validated unit names, directives, deterministic unit rendering, and transient-unit properties;
+- a transport-neutral manager contract and a Linux D-Bus implementation;
+- sd-notify and watchdog support;
+- bounded journald datagrams;
+- socket activation and independently owned descriptor custody;
+- versioned lifecycle handoff with live unit and descriptor-identity checks; and
+- bounded, redacted, data-only unit diagnostics.
 
 This library is private, Grid-independent, and intended for reuse by future Go projects.
 
-## Target platform dependencies
+## Packages
 
-Required imports:
+- `systemd`: typed units, transient properties, and the manager contract.
+- `dbus`: systemd D-Bus manager implementation.
+- `notify`: sd-notify state and watchdog messages.
+- `journal`: bounded structured journal messages and an `io.Writer`.
+- `activation`: validated systemd socket-activation descriptors.
+- `custody`: close-on-exec descriptor ownership and duplication.
+- `handoff`: canonical `go-lifecycle` artifacts and verified adoption.
+- `diagnostics`: safe allowlisted unit diagnostics and redacted journal lines.
+
+Linux host integrations use platform syscalls. Portable contracts and unit rendering remain available on other platforms, where host-only constructors report unsupported behavior.
+
+## Dependencies
+
+Lifecycle transfer imports:
 
 - [`go-lifecycle`](https://github.com/justusschock/go-lifecycle)
 
-Optional adapter imports:
-
-- [`go-diagnostics`](https://github.com/justusschock/go-diagnostics)
-
-Optional integrations must remain one-way: concrete adapters import their neutral contracts, never the reverse.
+Diagnostics is deliberately implemented as a neutral local DTO and reader boundary. Higher layers may translate its packs into another diagnostics abstraction without making this module depend on it.
 
 ## Design constraints
 
 - Keep public contracts independent of Grid and product-specific resource types.
 - Keep the dependency graph acyclic; imports point toward lower-level mechanisms.
 - Put generic lifecycle transfer in `go-lifecycle/handoff` and finite resource-right transfer in `go-resources/handoff`.
-- Use `go-cache` only for reconstructible, disposable state, never correctness-critical state.
+- Keep descriptor ownership out of serializable handoff snapshots; successful adoption owns independent duplicates.
+- Exclude environment values, command arguments, credentials, and arbitrary journal fields from diagnostic packs.
 
 ## Development
 
@@ -40,10 +58,11 @@ pre-commit install
 pre-commit run --all-files
 ```
 
-Once the module implementation exists, run its Go checks with:
+Run the Go checks with:
 
 ```bash
-go test ./...
+go test -race ./...
+go vet ./...
 ```
 
 Local implementation plans live under `docs/` and are intentionally excluded from Git.
