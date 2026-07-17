@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -105,6 +106,7 @@ func TestWriterRejectsInvalidFieldNamesWithoutWriting(t *testing.T) {
 	invalid := []string{
 		"",
 		"_PID",
+		"9FIELD",
 		"lowercase",
 		"HAS-DASH",
 		"HAS=EQUALS",
@@ -128,6 +130,29 @@ func TestWriterRejectsInvalidFieldNamesWithoutWriting(t *testing.T) {
 				t.Fatalf("datagrams = %v, want none", got)
 			}
 		})
+	}
+}
+
+func TestWriterAcceptsMaximumSizedBinaryField(t *testing.T) {
+	t.Parallel()
+
+	sink := &fakeWriter{}
+	writer, err := NewWriter(sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := make([]byte, MaxFieldValueBytes)
+	value[0] = '\n'
+	name := strings.Repeat("A", MaxFieldNameBytes)
+	if err := writer.Send(Field{Name: name, Value: value}); err != nil {
+		t.Fatalf("Send(maximum field) = %v", err)
+	}
+	datagrams := sink.datagrams()
+	if len(datagrams) != 1 {
+		t.Fatalf("encoded maximum field has %d datagrams, want one", len(datagrams))
+	}
+	if len(datagrams[0]) != MaxEntryBytes {
+		t.Fatalf("encoded maximum field has %d bytes, want %d", len(datagrams[0]), MaxEntryBytes)
 	}
 }
 

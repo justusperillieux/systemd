@@ -360,6 +360,18 @@ func TestNewClosesDatagramWhenEnvironmentScrubbingFails(t *testing.T) {
 	}
 }
 
+func TestNewRejectsMissingDialedDatagramAfterScrubbing(t *testing.T) {
+	t.Parallel()
+
+	environment := newFakeEnvironment(map[string]string{"NOTIFY_SOCKET": "/run/notify.sock"})
+	if _, err := New(&fakeDialer{}, environment); !errors.Is(err, ErrInvalidClient) {
+		t.Fatalf("New() = %v, want ErrInvalidClient", err)
+	}
+	if got := environment.unsetKeys(); !reflect.DeepEqual(got, []string{"NOTIFY_SOCKET"}) {
+		t.Fatalf("unset keys = %q", got)
+	}
+}
+
 func newEnabledClient(t *testing.T, environment *fakeEnvironment) (*Client, *fakeDatagram) {
 	t.Helper()
 	if environment == nil {
