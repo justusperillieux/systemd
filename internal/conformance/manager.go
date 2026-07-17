@@ -7,6 +7,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	systemd "github.com/justusschock/go-systemd"
 )
@@ -19,6 +20,14 @@ type Harness interface {
 	MissingUnit() systemd.UnitName
 	TransientUnit() systemd.TransientUnit
 	Enabled(systemd.UnitName) bool
+	// ReloadCalls reports observed calls to the underlying daemon reload
+	// operation, not calls rejected by Manager before reaching its transport.
+	ReloadCalls() uint64
+	// PendingJob returns a valid registered job that will remain incomplete
+	// until the harness observes Manager.Close.
+	PendingJob() systemd.Job
+	// AwaitWaiter blocks until Manager.Wait has registered a waiter for job.
+	AwaitWaiter(context.Context, systemd.Job) error
 }
 
 // Factory constructs a fresh harness for one conformance subtest.
@@ -31,13 +40,21 @@ func TestManager(t *testing.T, factory Factory) {
 
 	t.Run("reload and canceled context", func(t *testing.T) {
 		harness := newHarness(t, factory)
+		reloadCalls := harness.ReloadCalls()
 		if err := harness.Manager().Reload(context.Background()); err != nil {
 			t.Fatal(err)
 		}
+		if got := harness.ReloadCalls(); got != reloadCalls+1 {
+			t.Fatalf("Reload() changed daemon calls from %d to %d, want exactly one call", reloadCalls, got)
+		}
+		reloadCalls++
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		if err := harness.Manager().Reload(ctx); !errors.Is(err, context.Canceled) {
 			t.Fatalf("Reload(canceled) = %v, want %v", err, context.Canceled)
+		}
+		if got := harness.ReloadCalls(); got != reloadCalls {
+			t.Fatalf("Reload(canceled) changed daemon calls from %d to %d", reloadCalls, got)
 		}
 	})
 
@@ -222,6 +239,34 @@ func TestManager(t *testing.T, factory Factory) {
 		assertDone(t, manager, job)
 	})
 
+	t.Run("canceled context wins over validation", func(t *testing.T) {
+		harness := newHarness(t, factory)
+		manager := harness.Manager()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		invalidName := systemd.UnitName("invalid")
+		checks := []struct {
+			name string
+			run  func() error
+		}{
+			{name: "enable", run: func() error { return manager.Enable(ctx, invalidName) }},
+			{name: "disable", run: func() error { return manager.Disable(ctx, invalidName) }},
+			{name: "start", run: func() error { _, err := manager.Start(ctx, invalidName, ""); return err }},
+			{name: "stop", run: func() error { _, err := manager.Stop(ctx, invalidName, ""); return err }},
+			{name: "restart", run: func() error { _, err := manager.Restart(ctx, invalidName, ""); return err }},
+			{name: "state", run: func() error { _, err := manager.State(ctx, invalidName); return err }},
+			{name: "transient", run: func() error { _, err := manager.StartTransient(ctx, systemd.TransientUnit{}); return err }},
+			{name: "wait", run: func() error { _, err := manager.Wait(ctx, systemd.Job{}); return err }},
+		}
+		for _, check := range checks {
+			t.Run(check.name, func(t *testing.T) {
+				if err := check.run(); !errors.Is(err, context.Canceled) {
+					t.Fatalf("operation = %v, want %v", err, context.Canceled)
+				}
+			})
+		}
+	})
+
 	t.Run("missing units and invalid job modes are stable", func(t *testing.T) {
 		harness := newHarness(t, factory)
 		manager := harness.Manager()
@@ -261,11 +306,96 @@ func TestManager(t *testing.T, factory Factory) {
 		if err := manager.Close(); err != nil {
 			t.Fatalf("second Close() = %v", err)
 		}
-		if err := manager.Reload(context.Background()); !errors.Is(err, systemd.ErrManagerClosed) {
-			t.Fatalf("Reload(after Close) = %v, want %v", err, systemd.ErrManagerClosed)
+		name := harness.ExistingUnit()
+		checks := []struct {
+			name string
+			run  func() error
+		}{
+			{name: "reload", run: func() error { return manager.Reload(context.Background()) }},
+			{name: "enable", run: func() error { return manager.Enable(context.Background(), name) }},
+			{name: "disable", run: func() error { return manager.Disable(context.Background(), name) }},
+			{name: "start", run: func() error { _, err := manager.Start(context.Background(), name, systemd.JobModeReplace); return err }},
+			{name: "stop", run: func() error { _, err := manager.Stop(context.Background(), name, systemd.JobModeReplace); return err }},
+			{name: "restart", run: func() error {
+				_, err := manager.Restart(context.Background(), name, systemd.JobModeReplace)
+				return err
+			}},
+			{name: "state", run: func() error { _, err := manager.State(context.Background(), name); return err }},
+			{name: "transient", run: func() error {
+				_, err := manager.StartTransient(context.Background(), harness.TransientUnit())
+				return err
+			}},
+			{name: "wait", run: func() error { _, err := manager.Wait(context.Background(), job); return err }},
 		}
-		if _, err := manager.Wait(context.Background(), job); !errors.Is(err, systemd.ErrManagerClosed) {
-			t.Fatalf("Wait(after Close) = %v, want %v", err, systemd.ErrManagerClosed)
+		for _, check := range checks {
+			t.Run(check.name, func(t *testing.T) {
+				if err := check.run(); !errors.Is(err, systemd.ErrManagerClosed) {
+					t.Fatalf("operation after Close = %v, want %v", err, systemd.ErrManagerClosed)
+				}
+			})
+		}
+	})
+
+	t.Run("canceled context wins after close", func(t *testing.T) {
+		harness := newHarness(t, factory)
+		manager := harness.Manager()
+		if err := manager.Close(); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		invalidName := systemd.UnitName("invalid")
+		checks := []struct {
+			name string
+			run  func() error
+		}{
+			{name: "reload", run: func() error { return manager.Reload(ctx) }},
+			{name: "enable", run: func() error { return manager.Enable(ctx, invalidName) }},
+			{name: "disable", run: func() error { return manager.Disable(ctx, invalidName) }},
+			{name: "start", run: func() error { _, err := manager.Start(ctx, invalidName, ""); return err }},
+			{name: "stop", run: func() error { _, err := manager.Stop(ctx, invalidName, ""); return err }},
+			{name: "restart", run: func() error { _, err := manager.Restart(ctx, invalidName, ""); return err }},
+			{name: "state", run: func() error { _, err := manager.State(ctx, invalidName); return err }},
+			{name: "transient", run: func() error { _, err := manager.StartTransient(ctx, systemd.TransientUnit{}); return err }},
+			{name: "wait", run: func() error { _, err := manager.Wait(ctx, systemd.Job{}); return err }},
+		}
+		for _, check := range checks {
+			t.Run(check.name, func(t *testing.T) {
+				if err := check.run(); !errors.Is(err, context.Canceled) {
+					t.Fatalf("operation = %v, want %v", err, context.Canceled)
+				}
+			})
+		}
+	})
+
+	t.Run("close unblocks an already pending waiter", func(t *testing.T) {
+		harness := newHarness(t, factory)
+		manager := harness.Manager()
+		job := harness.PendingJob()
+		if err := job.Validate(); err != nil {
+			t.Fatalf("PendingJob() = %#v: %v", job, err)
+		}
+		waitResult := make(chan error, 1)
+		go func() {
+			_, err := manager.Wait(context.Background(), job)
+			waitResult <- err
+		}()
+
+		waiterContext, cancelWaiter := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancelWaiter()
+		if err := harness.AwaitWaiter(waiterContext, job); err != nil {
+			t.Fatalf("waiter did not block: %v", err)
+		}
+		if err := manager.Close(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-waitResult:
+			if !errors.Is(err, systemd.ErrManagerClosed) {
+				t.Fatalf("Wait(unblocked by Close) = %v, want %v", err, systemd.ErrManagerClosed)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Close stranded a pending waiter")
 		}
 	})
 }
