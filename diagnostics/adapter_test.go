@@ -223,6 +223,27 @@ func TestRedactSecretsBoundsEmbeddedHeaderValues(t *testing.T) {
 	}
 }
 
+func TestRedactSecretsBoundsTopLevelAndProxyHeaderValues(t *testing.T) {
+	for name, input := range map[string]string{
+		"closing brace in cookie":       "Cookie: first=abc}; second=cookie-value\nhealthy=ok",
+		"closing bracket in cookie":     "Cookie: first=abc]; second=cookie-value\nhealthy=ok",
+		"closing parenthesis in cookie": "Cookie: first=abc); second=cookie-value\nhealthy=ok",
+	} {
+		t.Run(name, func(t *testing.T) {
+			const want = "Cookie: [REDACTED]\nhealthy=ok"
+			if got := redactSecrets(input); got != want {
+				t.Fatalf("redactSecrets() = %q, want %q", got, want)
+			}
+		})
+	}
+
+	const proxyAuthorization = "Proxy-Authorization: Digest username=\"worker\", response=\"proxy-digest-value\"\nhealthy=ok"
+	const wantProxyAuthorization = "Proxy-Authorization: [REDACTED]\nhealthy=ok"
+	if got := redactSecrets(proxyAuthorization); got != wantProxyAuthorization {
+		t.Fatalf("redactSecrets() = %q, want %q", got, wantProxyAuthorization)
+	}
+}
+
 func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: strings.Repeat("p", MaxPropertyValueBytes+50)}}
