@@ -8,6 +8,7 @@ import (
 
 type contractManager struct{}
 
+func (contractManager) Close() error                                            { return nil }
 func (contractManager) Reload(context.Context) error                            { return nil }
 func (contractManager) Enable(context.Context, UnitName) error                  { return nil }
 func (contractManager) Disable(context.Context, UnitName) error                 { return nil }
@@ -140,6 +141,8 @@ func TestStableManagerErrors(t *testing.T) {
 		"invalid state":      ErrInvalidState,
 		"invalid properties": ErrInvalidProperties,
 		"unit not found":     ErrUnitNotFound,
+		"unit exists":        ErrUnitExists,
+		"manager closed":     ErrManagerClosed,
 		"unsupported":        ErrUnsupportedPlatform,
 	} {
 		if err == nil || err.Error() == "" {
