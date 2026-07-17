@@ -12,8 +12,8 @@ type wireProperty struct {
 }
 
 type wireNamedFileDescriptor struct {
-	Name       string
 	Descriptor godbus.UnixFD
+	Name       string
 }
 
 type wireAuxiliaryUnit struct {

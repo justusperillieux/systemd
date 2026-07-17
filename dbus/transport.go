@@ -40,10 +40,10 @@ type ExecCommand struct {
 	IgnoreFailure bool
 }
 
-// NamedFileDescriptor is an ExtraFileDescriptors tuple, encoded as (sh).
+// NamedFileDescriptor is an ExtraFileDescriptors tuple, encoded as (hs).
 type NamedFileDescriptor struct {
-	Name       string
 	Descriptor UnixFD
+	Name       string
 }
 
 // AuxiliaryUnit is a StartTransientUnit auxiliary definition, encoded as
