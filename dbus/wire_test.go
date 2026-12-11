@@ -9,6 +9,7 @@ import (
 	"time"
 
 	godbus "github.com/godbus/dbus/v5"
+
 	systemd "github.com/justusperillieux/systemd"
 )
 

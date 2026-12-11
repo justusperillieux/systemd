@@ -7,8 +7,9 @@ import (
 	"errors"
 	"os"
 
-	"github.com/justusperillieux/systemd/custody"
 	"golang.org/x/sys/unix"
+
+	"github.com/justusperillieux/systemd/custody"
 )
 
 type systemEnvironment struct{}
