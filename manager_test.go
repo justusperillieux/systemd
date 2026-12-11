@@ -3,6 +3,7 @@ package systemd
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -23,10 +24,7 @@ func (contractManager) Wait(context.Context, Job) (JobResult, error) { return Jo
 
 func TestManagerContractIsImplementable(t *testing.T) {
 	t.Parallel()
-	var manager Manager = contractManager{}
-	if manager == nil {
-		t.Fatal("manager is nil")
-	}
+	var _ Manager = contractManager{}
 }
 
 func TestJobModeValidation(t *testing.T) {
@@ -91,7 +89,9 @@ func TestUnitStateValidation(t *testing.T) {
 func TestJobAndResultValidation(t *testing.T) {
 	t.Parallel()
 
-	var _ uint32 = Job{}.ID
+	if got := reflect.TypeOf(Job{}.ID); got != reflect.TypeFor[uint32]() {
+		t.Fatalf("Job.ID type = %v, want uint32", got)
+	}
 	job := Job{ID: 42, Unit: UnitName("demo.service")}
 	if err := job.Validate(); err != nil {
 		t.Fatal(err)

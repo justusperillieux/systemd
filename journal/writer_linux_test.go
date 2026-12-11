@@ -17,13 +17,21 @@ func TestNativeWriterSendsExactMaximumDatagram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	t.Cleanup(func() {
+		if err := server.Close(); err != nil {
+			t.Errorf("server.Close() = %v", err)
+		}
+	})
 
 	writer, err := newAtPath(socketPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.Close()
+	t.Cleanup(func() {
+		if err := writer.Close(); err != nil {
+			t.Errorf("writer.Close() = %v", err)
+		}
+	})
 
 	value := make([]byte, MaxFieldValueBytes)
 	value[0] = '\n'

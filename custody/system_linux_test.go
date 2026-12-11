@@ -16,8 +16,16 @@ func TestSystemOperationsDuplicatesWithCloseOnExec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("read.Close() = %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("write.Close() = %v", err)
+		}
+	})
 
 	operations, err := SystemOperations()
 	if err != nil {
@@ -27,7 +35,11 @@ func TestSystemOperationsDuplicatesWithCloseOnExec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer operations.Close(duplicate)
+	t.Cleanup(func() {
+		if err := operations.Close(duplicate); err != nil {
+			t.Errorf("operations.Close(duplicate) = %v", err)
+		}
+	})
 
 	flags, err := unix.FcntlInt(uintptr(duplicate), unix.F_GETFD, 0)
 	if err != nil {

@@ -18,8 +18,16 @@ func TestStartTransientSendsFailModeAndCleansBusOwnedDescriptors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer syscall.Close(read)
-	defer syscall.Close(write)
+	t.Cleanup(func() {
+		if err := syscall.Close(read); err != nil {
+			t.Errorf("close read end = %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := syscall.Close(write); err != nil {
+			t.Errorf("close write end = %v", err)
+		}
+	})
 	unit, err := systemd.NewTransientService("worker.service", systemd.ServiceProperties{
 		ExecStart:       []systemd.ExecCommand{{Path: "/bin/true", Args: []string{"true"}}},
 		FileDescriptors: []systemd.FileDescriptor{{Name: "ready", Number: read}},
@@ -81,8 +89,16 @@ func TestEncodeTransientServiceUsesExactSystemdPropertyShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer syscall.Close(read)
-	defer syscall.Close(write)
+	t.Cleanup(func() {
+		if err := syscall.Close(read); err != nil {
+			t.Errorf("close read end = %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := syscall.Close(write); err != nil {
+			t.Errorf("close write end = %v", err)
+		}
+	})
 
 	memory := uint64(0)
 	cpu := 1500 * time.Microsecond
@@ -195,7 +211,11 @@ func TestEncodeTransientScopeUsesUnsignedProcessIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
+	t.Cleanup(func() {
+		if err := cleanup(); err != nil {
+			t.Errorf("cleanup() = %v", err)
+		}
+	})
 	want := []Property{
 		{Name: "Description", Value: "session"},
 		{Name: "MemoryMax", Value: uint64(2048)},
@@ -219,7 +239,11 @@ func TestEncodeTransientOmitsUnsetOptionalProperties(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
+	t.Cleanup(func() {
+		if err := cleanup(); err != nil {
+			t.Errorf("cleanup() = %v", err)
+		}
+	})
 	want := []Property{{
 		Name: "ExecStart", Value: []ExecCommand{{Path: "/bin/true", Args: []string{"true"}}},
 	}}

@@ -70,7 +70,11 @@ func TestNewUsesConnector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer manager.Close()
+	t.Cleanup(func() {
+		if err := manager.Close(); err != nil {
+			t.Errorf("manager.Close() = %v", err)
+		}
+	})
 	if connectCalls != 1 {
 		t.Fatalf("connector calls = %d, want 1", connectCalls)
 	}

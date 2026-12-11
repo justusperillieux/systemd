@@ -16,14 +16,22 @@ func TestNewSystemSendsARealUnixDatagram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	t.Cleanup(func() {
+		if err := server.Close(); err != nil {
+			t.Errorf("server.Close() = %v", err)
+		}
+	})
 	t.Setenv("NOTIFY_SOCKET", socketPath)
 
 	client, err := NewSystem()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Errorf("client.Close() = %v", err)
+		}
+	})
 	if _, exists := os.LookupEnv("NOTIFY_SOCKET"); exists {
 		t.Fatal("NewSystem() did not scrub NOTIFY_SOCKET")
 	}
