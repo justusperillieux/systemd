@@ -11,6 +11,7 @@ import (
 	"github.com/justusperillieux/systemd/internal/conformance"
 )
 
+// FR-SYSD-08, NFR-SYSD-01
 func TestManagerConformance(t *testing.T) {
 	conformance.TestManager(t, newConformanceHarness)
 }

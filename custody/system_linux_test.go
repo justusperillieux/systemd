@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestSystemOperationsDuplicatesWithCloseOnExec(t *testing.T) {
 	t.Parallel()
 

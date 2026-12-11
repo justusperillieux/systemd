@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// FR-SYSD-05
 func TestServicePropertiesRequireExecStart(t *testing.T) {
 	t.Parallel()
 
@@ -17,6 +18,7 @@ func TestServicePropertiesRequireExecStart(t *testing.T) {
 	}
 }
 
+// FR-SYSD-05
 func TestServicePropertiesValidateSupportedFields(t *testing.T) {
 	t.Parallel()
 
@@ -51,6 +53,7 @@ func TestServicePropertiesValidateSupportedFields(t *testing.T) {
 	}
 }
 
+// FR-SYSD-05
 func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 	t.Parallel()
 
@@ -111,6 +114,7 @@ func TestServicePropertiesRejectInvalidFields(t *testing.T) {
 	}
 }
 
+// FR-SYSD-05
 func TestServicePropertiesAcceptRootSliceAndRepeatedDescriptorNames(t *testing.T) {
 	t.Parallel()
 
@@ -127,6 +131,7 @@ func TestServicePropertiesAcceptRootSliceAndRepeatedDescriptorNames(t *testing.T
 	}
 }
 
+// FR-SYSD-05
 func TestServicePropertiesRejectInvalidUserAndGroupNames(t *testing.T) {
 	t.Parallel()
 
@@ -150,6 +155,7 @@ func TestServicePropertiesRejectInvalidUserAndGroupNames(t *testing.T) {
 	}
 }
 
+// FR-SYSD-05
 func TestFileDescriptorBoundariesMatchSystemdTransport(t *testing.T) {
 	t.Parallel()
 
@@ -182,6 +188,7 @@ func TestFileDescriptorBoundariesMatchSystemdTransport(t *testing.T) {
 	}
 }
 
+// FR-SYSD-05
 func TestDescriptorPropertiesAreServiceOnly(t *testing.T) {
 	t.Parallel()
 
@@ -193,6 +200,7 @@ func TestDescriptorPropertiesAreServiceOnly(t *testing.T) {
 	}
 }
 
+// FR-SYSD-06
 func TestTransientServiceOwnsProperties(t *testing.T) {
 	t.Parallel()
 
@@ -249,6 +257,7 @@ func TestTransientServiceOwnsProperties(t *testing.T) {
 	}
 }
 
+// FR-SYSD-06
 func TestScopePropertiesRequirePositivePIDs(t *testing.T) {
 	t.Parallel()
 
@@ -268,6 +277,7 @@ func TestScopePropertiesRequirePositivePIDs(t *testing.T) {
 	}
 }
 
+// FR-SYSD-06
 func TestTransientUnitRequiresMatchingSingleKind(t *testing.T) {
 	t.Parallel()
 

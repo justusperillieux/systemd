@@ -38,6 +38,7 @@ func (*pointerJournalReader) Lines(context.Context, systemd.UnitName, int) ([]Jo
 	return nil, nil
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestCollectProducesSafeCanonicalRedactedPack(t *testing.T) {
 	zone := time.FixedZone("source", 2*60*60)
 	observation := validManagerSnapshot()
@@ -127,6 +128,7 @@ func TestCollectProducesSafeCanonicalRedactedPack(t *testing.T) {
 	}
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestCollectRejectsUnsafePropertiesWithoutLeakingValues(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyName("Environment"), Value: "TOKEN=do-not-leak"}}
@@ -157,6 +159,7 @@ func TestCollectRejectsUnsafePropertiesWithoutLeakingValues(t *testing.T) {
 	}
 }
 
+// FR-SYSD-25
 func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: "password quoted-property-secret"}}
@@ -201,6 +204,7 @@ func TestCollectRedactsStructuredAndCommandStyleCredentials(t *testing.T) {
 	}
 }
 
+// FR-SYSD-25
 func TestRedactSecretsBoundsEmbeddedHeaderValues(t *testing.T) {
 	for name, test := range map[string]struct {
 		input string
@@ -223,6 +227,7 @@ func TestRedactSecretsBoundsEmbeddedHeaderValues(t *testing.T) {
 	}
 }
 
+// FR-SYSD-25
 func TestRedactSecretsBoundsTopLevelAndProxyHeaderValues(t *testing.T) {
 	for name, input := range map[string]string{
 		"closing brace in cookie":       "Cookie: first=abc}; second=cookie-value\nhealthy=ok",
@@ -244,6 +249,7 @@ func TestRedactSecretsBoundsTopLevelAndProxyHeaderValues(t *testing.T) {
 	}
 }
 
+// FR-SYSD-25
 func TestRedactSecretsPreservesUnenclosedAssignmentSuffix(t *testing.T) {
 	for name, input := range map[string]string{
 		"cookie":        "event cookie=session-value status=ok",
@@ -258,6 +264,7 @@ func TestRedactSecretsPreservesUnenclosedAssignmentSuffix(t *testing.T) {
 	}
 }
 
+// FR-SYSD-25
 func TestRedactSecretsBoundsMultipartAssignmentValues(t *testing.T) {
 	for name, test := range map[string]struct {
 		input string
@@ -280,6 +287,7 @@ func TestRedactSecretsBoundsMultipartAssignmentValues(t *testing.T) {
 	}
 }
 
+// FR-SYSD-26
 func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	observation := validManagerSnapshot()
 	observation.Properties = []Property{{Name: PropertyDescription, Value: strings.Repeat("p", MaxPropertyValueBytes+50)}}
@@ -326,6 +334,7 @@ func TestCollectEnforcesCountFieldAndAggregateBounds(t *testing.T) {
 	}
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestCollectReportsManagerAndJournalFailuresWithoutUnsafeErrorTextInPack(t *testing.T) {
 	managerErr := errors.New("dial failed with password=manager-secret")
 	journalCalls := 0
@@ -376,6 +385,7 @@ func TestCollectReportsManagerAndJournalFailuresWithoutUnsafeErrorTextInPack(t *
 	}
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestCollectRejectsInvalidManagerSnapshotsBeforeReadingJournal(t *testing.T) {
 	for name, mutate := range map[string]func(*ManagerSnapshot){
 		"different unit": func(snapshot *ManagerSnapshot) { snapshot.State.Name = "other.service" },
@@ -414,6 +424,7 @@ func TestCollectRejectsInvalidManagerSnapshotsBeforeReadingJournal(t *testing.T)
 	}
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestCollectHonorsCancellationBetweenReaders(t *testing.T) {
 	wantErr := errors.New("diagnostics canceled")
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -453,6 +464,7 @@ func TestCollectHonorsCancellationBetweenReaders(t *testing.T) {
 	}
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestNewAdapterRejectsNilReaders(t *testing.T) {
 	validManager := managerReaderFunc(func(context.Context, systemd.UnitName) (ManagerSnapshot, error) {
 		return validManagerSnapshot(), nil
@@ -483,6 +495,7 @@ func TestNewAdapterRejectsNilReaders(t *testing.T) {
 	}
 }
 
+// FR-SYSD-24, NFR-SYSD-05
 func TestAdapterIsSafeForConcurrentCollection(t *testing.T) {
 	adapter := mustAdapter(t,
 		managerReaderFunc(func(context.Context, systemd.UnitName) (ManagerSnapshot, error) {

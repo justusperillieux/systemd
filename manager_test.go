@@ -22,11 +22,13 @@ func (contractManager) StartTransient(context.Context, TransientUnit) (Job, erro
 }
 func (contractManager) Wait(context.Context, Job) (JobResult, error) { return JobResult{}, nil }
 
+// FR-SYSD-07
 func TestManagerContractIsImplementable(t *testing.T) {
 	t.Parallel()
 	var _ Manager = contractManager{}
 }
 
+// FR-SYSD-07
 func TestJobModeValidation(t *testing.T) {
 	t.Parallel()
 
@@ -42,6 +44,7 @@ func TestJobModeValidation(t *testing.T) {
 	}
 }
 
+// FR-SYSD-07
 func TestUnitStateValidation(t *testing.T) {
 	t.Parallel()
 
@@ -86,6 +89,7 @@ func TestUnitStateValidation(t *testing.T) {
 	}
 }
 
+// FR-SYSD-07
 func TestJobAndResultValidation(t *testing.T) {
 	t.Parallel()
 
@@ -138,6 +142,7 @@ func TestJobAndResultValidation(t *testing.T) {
 	}
 }
 
+// FR-SYSD-07
 func TestStableManagerErrors(t *testing.T) {
 	t.Parallel()
 

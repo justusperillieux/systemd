@@ -15,14 +15,17 @@ import (
 
 const activationHelperEnvironment = "GO_SYSTEMD_ACTIVATION_HELPER"
 
+// FR-SYSD-21
 func TestFromSystemConsumesInheritedDescriptor(t *testing.T) {
 	runActivationHelper(t, "success", 1)
 }
 
+// FR-SYSD-21
 func TestFromSystemCleansAcceptedSourcesAfterTransferFailure(t *testing.T) {
 	runActivationHelper(t, "transfer-failure", 2)
 }
 
+// FR-SYSD-21
 func TestFromSystemDoesNotCloseSourcesBeforeValidation(t *testing.T) {
 	for _, mode := range []string{"mismatched", "malformed"} {
 		mode := mode

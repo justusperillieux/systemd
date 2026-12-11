@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+// FR-SYSD-17
 func TestWriterEncodesStructuredFieldsInOrder(t *testing.T) {
 	t.Parallel()
 
@@ -35,6 +36,7 @@ func TestWriterEncodesStructuredFieldsInOrder(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterUsesNativeBinaryEncodingForNewlines(t *testing.T) {
 	t.Parallel()
 
@@ -56,6 +58,7 @@ func TestWriterUsesNativeBinaryEncodingForNewlines(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterPreservesNULInSimpleFieldEncoding(t *testing.T) {
 	t.Parallel()
 
@@ -75,6 +78,7 @@ func TestWriterPreservesNULInSimpleFieldEncoding(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterImplementsIOWriterAsMESSAGE(t *testing.T) {
 	t.Parallel()
 
@@ -100,6 +104,7 @@ func TestWriterImplementsIOWriterAsMESSAGE(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterRejectsInvalidFieldNamesWithoutWriting(t *testing.T) {
 	t.Parallel()
 
@@ -134,6 +139,7 @@ func TestWriterRejectsInvalidFieldNamesWithoutWriting(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterAcceptsMaximumSizedBinaryField(t *testing.T) {
 	t.Parallel()
 
@@ -157,6 +163,7 @@ func TestWriterAcceptsMaximumSizedBinaryField(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterAcceptsDocumentedUserFieldAlphabet(t *testing.T) {
 	t.Parallel()
 
@@ -174,6 +181,7 @@ func TestWriterAcceptsDocumentedUserFieldAlphabet(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterEnforcesFieldAndEntrySizeBounds(t *testing.T) {
 	t.Parallel()
 
@@ -212,6 +220,7 @@ func TestWriterEnforcesFieldAndEntrySizeBounds(t *testing.T) {
 	}
 }
 
+// FR-SYSD-17
 func TestWriterRejectsEmptyEntryAndNilSink(t *testing.T) {
 	t.Parallel()
 
@@ -231,6 +240,7 @@ func TestWriterRejectsEmptyEntryAndNilSink(t *testing.T) {
 	}
 }
 
+// FR-SYSD-18, NFR-SYSD-01
 func TestWriterReportsShortDatagramWrites(t *testing.T) {
 	t.Parallel()
 
@@ -244,6 +254,7 @@ func TestWriterReportsShortDatagramWrites(t *testing.T) {
 	}
 }
 
+// FR-SYSD-18, NFR-SYSD-01
 func TestWriterCloseIsIdempotentAndPreventsFurtherWrites(t *testing.T) {
 	t.Parallel()
 
@@ -266,6 +277,7 @@ func TestWriterCloseIsIdempotentAndPreventsFurtherWrites(t *testing.T) {
 	}
 }
 
+// FR-SYSD-18, NFR-SYSD-01
 func TestWriterCloseInterruptsBlockedSend(t *testing.T) {
 	t.Parallel()
 
@@ -294,6 +306,7 @@ func TestWriterCloseInterruptsBlockedSend(t *testing.T) {
 	}
 }
 
+// FR-SYSD-18, NFR-SYSD-01
 func TestWriterCloseSharesOneStoredResultWithEveryCaller(t *testing.T) {
 	t.Parallel()
 
@@ -336,6 +349,7 @@ func TestWriterCloseSharesOneStoredResultWithEveryCaller(t *testing.T) {
 	}
 }
 
+// FR-SYSD-18, NFR-SYSD-01
 func TestWriterSerializesConcurrentEntriesAsWholeDatagrams(t *testing.T) {
 	t.Parallel()
 

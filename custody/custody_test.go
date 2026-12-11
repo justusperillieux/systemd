@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestAdoptTakesOwnershipOnlyAfterValidation(t *testing.T) {
 	t.Parallel()
 
@@ -37,6 +38,7 @@ func TestAdoptTakesOwnershipOnlyAfterValidation(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestAdoptRejectsInvalidDescriptorsWithoutTakingOwnership(t *testing.T) {
 	t.Parallel()
 
@@ -66,6 +68,7 @@ func TestAdoptRejectsInvalidDescriptorsWithoutTakingOwnership(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestAdoptAcceptsEmptyDescriptorName(t *testing.T) {
 	t.Parallel()
 
@@ -79,6 +82,7 @@ func TestAdoptAcceptsEmptyDescriptorName(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestDuplicateCreatesCloexecOwnedCopies(t *testing.T) {
 	t.Parallel()
 
@@ -103,6 +107,7 @@ func TestDuplicateCreatesCloexecOwnedCopies(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestSetDuplicateCreatesIndependentCustody(t *testing.T) {
 	t.Parallel()
 
@@ -135,6 +140,7 @@ func TestSetDuplicateCreatesIndependentCustody(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestDuplicateCleansUpPartialCopiesOnFailure(t *testing.T) {
 	t.Parallel()
 
@@ -150,6 +156,7 @@ func TestDuplicateCleansUpPartialCopiesOnFailure(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestDuplicateJoinsPartialCleanupFailure(t *testing.T) {
 	t.Parallel()
 
@@ -164,6 +171,7 @@ func TestDuplicateJoinsPartialCleanupFailure(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestDuplicateClosesRepeatedResultOnlyOnce(t *testing.T) {
 	t.Parallel()
 
@@ -177,6 +185,7 @@ func TestDuplicateClosesRepeatedResultOnlyOnce(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestDuplicateNeverTakesOwnershipOfAReportedSourceDescriptor(t *testing.T) {
 	t.Parallel()
 
@@ -190,6 +199,7 @@ func TestDuplicateNeverTakesOwnershipOfAReportedSourceDescriptor(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestCloseAttemptsEveryDescriptorAndJoinsFailures(t *testing.T) {
 	t.Parallel()
 
@@ -218,6 +228,7 @@ func TestCloseAttemptsEveryDescriptorAndJoinsFailures(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestSetCloseIsSafeUnderConcurrency(t *testing.T) {
 	t.Parallel()
 
@@ -243,6 +254,7 @@ func TestSetCloseIsSafeUnderConcurrency(t *testing.T) {
 	}
 }
 
+// FR-SYSD-19, NFR-SYSD-06
 func TestCustodyRequiresDescriptorOperations(t *testing.T) {
 	t.Parallel()
 

@@ -101,6 +101,7 @@ func (operations *fakeDescriptorOperations) calls() (duplicates, identities, clo
 	return slices.Clone(operations.duplicateCalls), slices.Clone(operations.identityCalls), slices.Clone(operations.closeCalls)
 }
 
+// FR-SYSD-22
 func TestExportProducesCanonicalStateOnlyArtifact(t *testing.T) {
 	snapshot := validSnapshot()
 	snapshot.Descriptors[0], snapshot.Descriptors[1] = snapshot.Descriptors[1], snapshot.Descriptors[0]
@@ -133,6 +134,7 @@ func TestExportProducesCanonicalStateOnlyArtifact(t *testing.T) {
 	}
 }
 
+// FR-SYSD-22
 func TestExportRejectsInvalidSnapshotsAndCanceledContexts(t *testing.T) {
 	exporter := NewExporter()
 	for name, mutate := range map[string]func(*Snapshot){
@@ -158,6 +160,7 @@ func TestExportRejectsInvalidSnapshotsAndCanceledContexts(t *testing.T) {
 	}
 }
 
+// FR-SYSD-23, NFR-SYSD-06
 func TestAdoptValidatesLiveStateAndOwnsIndependentDescriptors(t *testing.T) {
 	snapshot := validSnapshot()
 	artifact := mustExport(t, snapshot)
@@ -206,6 +209,7 @@ func TestAdoptValidatesLiveStateAndOwnsIndependentDescriptors(t *testing.T) {
 	}
 }
 
+// FR-SYSD-23, NFR-SYSD-06
 func TestAdoptRejectsInvalidEnvelopeBeforeSideEffects(t *testing.T) {
 	snapshot := validSnapshot()
 	valid := mustExport(t, snapshot)
@@ -252,6 +256,7 @@ func TestAdoptRejectsInvalidEnvelopeBeforeSideEffects(t *testing.T) {
 	}
 }
 
+// FR-SYSD-23, NFR-SYSD-06
 func TestAdoptRejectsLiveUnitAndDescriptorMismatches(t *testing.T) {
 	snapshot := validSnapshot()
 	artifact := mustExport(t, snapshot)
@@ -303,6 +308,7 @@ func TestAdoptRejectsLiveUnitAndDescriptorMismatches(t *testing.T) {
 	})
 }
 
+// FR-SYSD-23, NFR-SYSD-06
 func TestAdoptHonorsCancellationAndCleansDuplicates(t *testing.T) {
 	snapshot := validSnapshot()
 	artifact := mustExport(t, snapshot)
@@ -343,6 +349,7 @@ func TestAdoptHonorsCancellationAndCleansDuplicates(t *testing.T) {
 	})
 }
 
+// FR-SYSD-23, NFR-SYSD-06
 func TestAdoptionCloseIsConcurrentIdempotentAndSharesResult(t *testing.T) {
 	snapshot := validSnapshot()
 	closeErr := errors.New("close failed")
@@ -381,6 +388,7 @@ func TestAdoptionCloseIsConcurrentIdempotentAndSharesResult(t *testing.T) {
 	}
 }
 
+// FR-SYSD-23, NFR-SYSD-06
 func TestNewAdopterRejectsNilCollaborators(t *testing.T) {
 	validReader := matchingStateReader(validSnapshot().Unit)
 	validOperations := validOperations()

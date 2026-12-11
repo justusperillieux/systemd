@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// FR-SYSD-18, NFR-SYSD-01
 func TestNativeWriterSendsExactMaximumDatagram(t *testing.T) {
 	socketPath := filepath.Join(t.TempDir(), "journal.sock")
 	server, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: socketPath, Net: "unixgram"})

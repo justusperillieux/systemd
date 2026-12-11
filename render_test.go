@@ -8,6 +8,7 @@ import (
 	"testing"
 )
 
+// FR-SYSD-04
 func TestRenderSortsSectionsAndPreservesDirectiveOrder(t *testing.T) {
 	t.Parallel()
 
@@ -41,6 +42,7 @@ func TestRenderSortsSectionsAndPreservesDirectiveOrder(t *testing.T) {
 	}
 }
 
+// FR-SYSD-04
 func TestRenderUsesLexicalMiddleSectionOrder(t *testing.T) {
 	t.Parallel()
 
@@ -60,6 +62,7 @@ func TestRenderUsesLexicalMiddleSectionOrder(t *testing.T) {
 	}
 }
 
+// FR-SYSD-04
 func TestRenderRejectsInvalidDirectValuesBeforeWriting(t *testing.T) {
 	t.Parallel()
 
@@ -130,6 +133,7 @@ func TestRenderRejectsInvalidDirectValuesBeforeWriting(t *testing.T) {
 	}
 }
 
+// FR-SYSD-04
 func TestRenderPropagatesWriterErrors(t *testing.T) {
 	t.Parallel()
 
@@ -140,6 +144,7 @@ func TestRenderPropagatesWriterErrors(t *testing.T) {
 	}
 }
 
+// FR-SYSD-04
 func TestRenderRejectsShortWrites(t *testing.T) {
 	t.Parallel()
 

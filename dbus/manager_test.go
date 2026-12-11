@@ -13,6 +13,7 @@ import (
 	systemd "github.com/justusperillieux/systemd"
 )
 
+// FR-SYSD-09, NFR-SYSD-06
 func TestNewSubscribesToJobCompletionAndOwnsConnection(t *testing.T) {
 	t.Parallel()
 
@@ -55,6 +56,7 @@ func TestNewSubscribesToJobCompletionAndOwnsConnection(t *testing.T) {
 	}
 }
 
+// FR-SYSD-09, NFR-SYSD-06
 func TestNewUsesConnector(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
@@ -80,6 +82,7 @@ func TestNewUsesConnector(t *testing.T) {
 	}
 }
 
+// FR-SYSD-09, NFR-SYSD-06
 func TestNewClosesConnectionWhenSubscriptionFails(t *testing.T) {
 	t.Parallel()
 
@@ -94,6 +97,7 @@ func TestNewClosesConnectionWhenSubscriptionFails(t *testing.T) {
 	}
 }
 
+// FR-SYSD-10
 func TestManagerMapsPortableOperationsToSystemdMethods(t *testing.T) {
 	t.Parallel()
 
@@ -153,6 +157,7 @@ func TestManagerMapsPortableOperationsToSystemdMethods(t *testing.T) {
 	}
 }
 
+// FR-SYSD-10
 func TestManagerStateReadsUnitProperties(t *testing.T) {
 	t.Parallel()
 
@@ -196,6 +201,7 @@ func TestManagerStateReadsUnitProperties(t *testing.T) {
 	}
 }
 
+// FR-SYSD-12
 func TestWaitMatchesOnlyTheRequestedJobAndRetainsResults(t *testing.T) {
 	t.Parallel()
 
@@ -264,6 +270,7 @@ func TestWaitMatchesOnlyTheRequestedJobAndRetainsResults(t *testing.T) {
 	}
 }
 
+// FR-SYSD-12
 func TestWaitRejectsJobRemovedWithMismatchedObjectPath(t *testing.T) {
 	t.Parallel()
 
@@ -308,6 +315,7 @@ func TestWaitRejectsJobRemovedWithMismatchedObjectPath(t *testing.T) {
 	waitWithDeadline(t, portable, first)
 }
 
+// FR-SYSD-08, NFR-SYSD-01
 func TestCanceledContextPrecedesValidationClosedStateAndTransport(t *testing.T) {
 	t.Parallel()
 
@@ -327,6 +335,7 @@ func TestCanceledContextPrecedesValidationClosedStateAndTransport(t *testing.T) 
 	}
 }
 
+// FR-SYSD-08, NFR-SYSD-01
 func TestCloseUnblocksPendingWaiter(t *testing.T) {
 	t.Parallel()
 
@@ -358,6 +367,7 @@ func TestCloseUnblocksPendingWaiter(t *testing.T) {
 	}
 }
 
+// FR-SYSD-12
 func TestSignalStreamClosureMakesManagerTerminal(t *testing.T) {
 	t.Parallel()
 

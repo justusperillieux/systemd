@@ -13,6 +13,7 @@ import (
 	systemd "github.com/justusperillieux/systemd"
 )
 
+// FR-SYSD-11, NFR-SYSD-06
 func TestStartTransientSendsFailModeAndCleansBusOwnedDescriptors(t *testing.T) {
 	read, write, err := pipeDescriptors()
 	if err != nil {
@@ -82,6 +83,7 @@ func TestStartTransientSendsFailModeAndCleansBusOwnedDescriptors(t *testing.T) {
 	}
 }
 
+// FR-SYSD-11, NFR-SYSD-06
 func TestEncodeTransientServiceUsesExactSystemdPropertyShapes(t *testing.T) {
 	t.Parallel()
 
@@ -196,6 +198,7 @@ func TestEncodeTransientServiceUsesExactSystemdPropertyShapes(t *testing.T) {
 	}
 }
 
+// FR-SYSD-11, NFR-SYSD-06
 func TestEncodeTransientScopeUsesUnsignedProcessIDs(t *testing.T) {
 	t.Parallel()
 
@@ -226,6 +229,7 @@ func TestEncodeTransientScopeUsesUnsignedProcessIDs(t *testing.T) {
 	}
 }
 
+// FR-SYSD-11, NFR-SYSD-06
 func TestEncodeTransientOmitsUnsetOptionalProperties(t *testing.T) {
 	t.Parallel()
 

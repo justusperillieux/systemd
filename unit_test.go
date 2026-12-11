@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// FR-SYSD-01
 func TestNewUnitNameAcceptsSystemdUnitForms(t *testing.T) {
 	t.Parallel()
 
@@ -34,6 +35,7 @@ func TestNewUnitNameAcceptsSystemdUnitForms(t *testing.T) {
 	}
 }
 
+// FR-SYSD-01
 func TestNewUnitNameAcceptsRecognizedSuffixes(t *testing.T) {
 	t.Parallel()
 
@@ -51,6 +53,7 @@ func TestNewUnitNameAcceptsRecognizedSuffixes(t *testing.T) {
 	}
 }
 
+// FR-SYSD-01
 func TestNewUnitNameRejectsInvalidNames(t *testing.T) {
 	t.Parallel()
 
@@ -79,6 +82,7 @@ func TestNewUnitNameRejectsInvalidNames(t *testing.T) {
 	}
 }
 
+// FR-SYSD-01
 func TestNewUnitNameEnforcesSystemdByteLimit(t *testing.T) {
 	t.Parallel()
 
@@ -91,6 +95,7 @@ func TestNewUnitNameEnforcesSystemdByteLimit(t *testing.T) {
 	}
 }
 
+// FR-SYSD-01
 func TestUnitNameConcreteContextRejectsTemplates(t *testing.T) {
 	t.Parallel()
 
@@ -122,6 +127,7 @@ func TestUnitNameConcreteContextRejectsTemplates(t *testing.T) {
 	}
 }
 
+// FR-SYSD-02
 func TestNewDirectiveAcceptsEmptyAndMaximumValues(t *testing.T) {
 	t.Parallel()
 
@@ -145,6 +151,7 @@ func TestNewDirectiveAcceptsEmptyAndMaximumValues(t *testing.T) {
 	}
 }
 
+// FR-SYSD-02
 func TestNewDirectiveRejectsInvalidKeys(t *testing.T) {
 	t.Parallel()
 
@@ -159,6 +166,7 @@ func TestNewDirectiveRejectsInvalidKeys(t *testing.T) {
 	}
 }
 
+// FR-SYSD-02
 func TestNewDirectiveRejectsUnsafeValues(t *testing.T) {
 	t.Parallel()
 
@@ -182,6 +190,7 @@ func TestNewDirectiveRejectsUnsafeValues(t *testing.T) {
 	}
 }
 
+// FR-SYSD-02
 func TestNewSectionValidatesNameAndDirectives(t *testing.T) {
 	t.Parallel()
 
@@ -207,6 +216,7 @@ func TestNewSectionValidatesNameAndDirectives(t *testing.T) {
 	}
 }
 
+// FR-SYSD-02
 func TestNewUnitRejectsMissingAndDuplicateSections(t *testing.T) {
 	t.Parallel()
 
@@ -227,6 +237,7 @@ func TestNewUnitRejectsMissingAndDuplicateSections(t *testing.T) {
 	}
 }
 
+// FR-SYSD-03
 func TestEscapeUnitNameComponentHasNarrowByteSemantics(t *testing.T) {
 	t.Parallel()
 
@@ -252,6 +263,7 @@ func TestEscapeUnitNameComponentHasNarrowByteSemantics(t *testing.T) {
 	}
 }
 
+// FR-SYSD-03
 func TestEscapeSpecifierPercentsOnlyDoublesPercents(t *testing.T) {
 	t.Parallel()
 

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 )
 
+// FR-SYSD-15
 func TestClientSendsExactSystemdDatagrams(t *testing.T) {
 	t.Parallel()
 
@@ -68,6 +69,7 @@ func TestClientSendsExactSystemdDatagrams(t *testing.T) {
 	}
 }
 
+// FR-SYSD-15
 func TestReloadingClockFailureDoesNotSendADatagram(t *testing.T) {
 	t.Parallel()
 
@@ -96,6 +98,7 @@ func TestReloadingClockFailureDoesNotSendADatagram(t *testing.T) {
 	}
 }
 
+// FR-SYSD-14, NFR-SYSD-05
 func TestClientNormalizesAbstractSocketAddress(t *testing.T) {
 	t.Parallel()
 
@@ -112,6 +115,7 @@ func TestClientNormalizesAbstractSocketAddress(t *testing.T) {
 	}
 }
 
+// FR-SYSD-14, NFR-SYSD-05
 func TestClientRejectsInvalidSocketAddressesAndStillScrubsEnvironment(t *testing.T) {
 	t.Parallel()
 
@@ -134,6 +138,7 @@ func TestClientRejectsInvalidSocketAddressesAndStillScrubsEnvironment(t *testing
 	}
 }
 
+// FR-SYSD-14, NFR-SYSD-05
 func TestDisabledClientIsANoopAndScrubsNotifySocket(t *testing.T) {
 	t.Parallel()
 
@@ -157,6 +162,7 @@ func TestDisabledClientIsANoopAndScrubsNotifySocket(t *testing.T) {
 	}
 }
 
+// FR-SYSD-15
 func TestClientRejectsMultilineOrInvalidStatusWithoutWriting(t *testing.T) {
 	t.Parallel()
 
@@ -179,6 +185,7 @@ func TestClientRejectsMultilineOrInvalidStatusWithoutWriting(t *testing.T) {
 	}
 }
 
+// FR-SYSD-15
 func TestClientRejectsInvalidMainPID(t *testing.T) {
 	t.Parallel()
 
@@ -193,6 +200,7 @@ func TestClientRejectsInvalidMainPID(t *testing.T) {
 	}
 }
 
+// FR-SYSD-15
 func TestClientReportsShortDatagramWrites(t *testing.T) {
 	t.Parallel()
 
@@ -208,6 +216,7 @@ func TestClientReportsShortDatagramWrites(t *testing.T) {
 	}
 }
 
+// FR-SYSD-15
 func TestClientCloseIsIdempotent(t *testing.T) {
 	t.Parallel()
 
@@ -226,6 +235,7 @@ func TestClientCloseIsIdempotent(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogUsesMatchingPIDAndHalfInterval(t *testing.T) {
 	t.Parallel()
 
@@ -264,6 +274,7 @@ func TestRunWatchdogUsesMatchingPIDAndHalfInterval(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogAllowsMissingPIDAndReturnsWriteFailure(t *testing.T) {
 	t.Parallel()
 
@@ -286,6 +297,7 @@ func TestRunWatchdogAllowsMissingPIDAndReturnsWriteFailure(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogDisablesForMismatchedPIDAndScrubsEnvironment(t *testing.T) {
 	t.Parallel()
 
@@ -311,6 +323,7 @@ func TestRunWatchdogDisablesForMismatchedPIDAndScrubsEnvironment(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogRejectsInvalidEnvironmentAndAlwaysScrubs(t *testing.T) {
 	t.Parallel()
 
@@ -341,6 +354,7 @@ func TestRunWatchdogRejectsInvalidEnvironmentAndAlwaysScrubs(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogWithoutConfigurationIsDisabledAndScrubbed(t *testing.T) {
 	t.Parallel()
 
@@ -359,6 +373,7 @@ func TestRunWatchdogWithoutConfigurationIsDisabledAndScrubbed(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogStopsImmediatelyForCanceledContext(t *testing.T) {
 	t.Parallel()
 
@@ -378,6 +393,7 @@ func TestRunWatchdogStopsImmediatelyForCanceledContext(t *testing.T) {
 	}
 }
 
+// FR-SYSD-16
 func TestRunWatchdogCancellationInterruptsBlockedWrite(t *testing.T) {
 	t.Parallel()
 
@@ -410,6 +426,7 @@ func TestRunWatchdogCancellationInterruptsBlockedWrite(t *testing.T) {
 	}
 }
 
+// FR-SYSD-15
 func TestClientCloseInterruptsBlockedWrite(t *testing.T) {
 	t.Parallel()
 
@@ -437,6 +454,7 @@ func TestClientCloseInterruptsBlockedWrite(t *testing.T) {
 	}
 }
 
+// FR-SYSD-14, NFR-SYSD-05
 func TestNewClosesDatagramWhenEnvironmentScrubbingFails(t *testing.T) {
 	t.Parallel()
 
@@ -452,6 +470,7 @@ func TestNewClosesDatagramWhenEnvironmentScrubbingFails(t *testing.T) {
 	}
 }
 
+// FR-SYSD-14, NFR-SYSD-05
 func TestNewRejectsMissingDialedDatagramAfterScrubbing(t *testing.T) {
 	t.Parallel()
 

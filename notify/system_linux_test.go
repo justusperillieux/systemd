@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// FR-SYSD-14, NFR-SYSD-05
 func TestNewSystemSendsARealUnixDatagram(t *testing.T) {
 	socketPath := filepath.Join(t.TempDir(), "notify.sock")
 	server, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: socketPath, Net: "unixgram"})

@@ -10,6 +10,7 @@ import (
 	"github.com/justusperillieux/systemd/custody"
 )
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentDuplicatesMatchingNamedDescriptorsBeforeTransfer(t *testing.T) {
 	t.Parallel()
 
@@ -44,6 +45,7 @@ func TestFromEnvironmentDuplicatesMatchingNamedDescriptorsBeforeTransfer(t *test
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentUsesUnknownForMissingNames(t *testing.T) {
 	t.Parallel()
 
@@ -63,6 +65,7 @@ func TestFromEnvironmentUsesUnknownForMissingNames(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentIgnoresVariablesForAnotherProcess(t *testing.T) {
 	t.Parallel()
 
@@ -88,6 +91,7 @@ func TestFromEnvironmentIgnoresVariablesForAnotherProcess(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentWithoutListenPIDReturnsEmptyAndScrubs(t *testing.T) {
 	t.Parallel()
 
@@ -108,6 +112,7 @@ func TestFromEnvironmentWithoutListenPIDReturnsEmptyAndScrubs(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentMatchingPIDWithoutFDsReturnsEmpty(t *testing.T) {
 	t.Parallel()
 
@@ -122,6 +127,7 @@ func TestFromEnvironmentMatchingPIDWithoutFDsReturnsEmpty(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentIgnoresNamesWithoutDescriptors(t *testing.T) {
 	t.Parallel()
 
@@ -143,6 +149,7 @@ func TestFromEnvironmentIgnoresNamesWithoutDescriptors(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentAcceptsEmptyDescriptorNames(t *testing.T) {
 	t.Parallel()
 
@@ -162,6 +169,7 @@ func TestFromEnvironmentAcceptsEmptyDescriptorNames(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentWithIdentityValidatesPIDFDID(t *testing.T) {
 	t.Parallel()
 
@@ -213,6 +221,7 @@ func TestFromEnvironmentWithIdentityValidatesPIDFDID(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentStrictlyValidatesPIDCountAndNames(t *testing.T) {
 	t.Parallel()
 
@@ -252,6 +261,7 @@ func TestFromEnvironmentStrictlyValidatesPIDCountAndNames(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentCleansUpPartialDuplicates(t *testing.T) {
 	t.Parallel()
 
@@ -274,6 +284,7 @@ func TestFromEnvironmentCleansUpPartialDuplicates(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentCleansUpDuplicatesWhenScrubbingFails(t *testing.T) {
 	t.Parallel()
 
@@ -296,6 +307,7 @@ func TestFromEnvironmentCleansUpDuplicatesWhenScrubbingFails(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestListenersDuplicateCreatesIndependentOwnership(t *testing.T) {
 	t.Parallel()
 
@@ -327,6 +339,7 @@ func TestListenersDuplicateCreatesIndependentOwnership(t *testing.T) {
 	}
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestFromEnvironmentRejectsInvalidDependenciesAndScrubs(t *testing.T) {
 	t.Parallel()
 
@@ -437,6 +450,7 @@ func (operations *fakeOperations) closedDescriptors() []int {
 	return append([]int(nil), operations.closeCalls...)
 }
 
+// FR-SYSD-20, NFR-SYSD-05
 func TestListenEnvironmentKeysRemainStable(t *testing.T) {
 	t.Parallel()
 	want := []string{"LISTEN_PID", "LISTEN_PIDFDID", "LISTEN_FDS", "LISTEN_FDNAMES"}

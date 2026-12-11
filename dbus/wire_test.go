@@ -13,6 +13,7 @@ import (
 	systemd "github.com/justusperillieux/systemd"
 )
 
+// FR-SYSD-13
 func TestGodBusCallsWithWireValuesAndUnwrapsReply(t *testing.T) {
 	t.Parallel()
 
@@ -50,6 +51,7 @@ func TestGodBusCallsWithWireValuesAndUnwrapsReply(t *testing.T) {
 	}
 }
 
+// FR-SYSD-13
 func TestGodBusSubscriptionConvertsAndStopsSignals(t *testing.T) {
 	t.Parallel()
 
@@ -98,6 +100,7 @@ func TestGodBusSubscriptionConvertsAndStopsSignals(t *testing.T) {
 	}
 }
 
+// FR-SYSD-13
 func TestGodBusPreservesRemoteErrorNames(t *testing.T) {
 	t.Parallel()
 
@@ -116,6 +119,7 @@ func TestGodBusPreservesRemoteErrorNames(t *testing.T) {
 	}
 }
 
+// FR-SYSD-11, NFR-SYSD-06
 func TestWirePropertiesHaveSystemdDBusSignatures(t *testing.T) {
 	t.Parallel()
 
@@ -150,6 +154,7 @@ func TestWirePropertiesHaveSystemdDBusSignatures(t *testing.T) {
 	}
 }
 
+// FR-SYSD-13
 func TestWireConversionUnwrapsPathsAndVariants(t *testing.T) {
 	t.Parallel()
 
@@ -179,6 +184,7 @@ func TestWireConversionUnwrapsPathsAndVariants(t *testing.T) {
 	}
 }
 
+// FR-SYSD-13
 func TestGodBusErrorPreservesNameAndCause(t *testing.T) {
 	t.Parallel()
 
@@ -195,6 +201,7 @@ func TestGodBusErrorPreservesNameAndCause(t *testing.T) {
 	}
 }
 
+// FR-SYSD-10
 func TestUnknownObjectMapsToUnitNotFound(t *testing.T) {
 	t.Parallel()
 
