@@ -1,21 +1,24 @@
-# go-systemd
+# systemd
 
-Typed, Grid-independent systemd integration for Go.
-
-> **Status:** Initial pre-1.0 implementation. Public contracts may still evolve.
-
-Module path: `github.com/justusperillieux/systemd`
+`systemd` is a Go library for typed, validated integration with systemd:
+unit files and transient units, a manager contract with a Linux D-Bus
+implementation, sd-notify and the watchdog, journald, socket activation,
+descriptor custody, verified lifecycle handoff and redacted unit
+diagnostics. It is for Go developers who write services and supervisors
+that run under systemd or manage units on a Linux host, and who want
+explicit ownership of descriptors and errors they can test.
 
 ## Installation
 
-Add the module to a Go 1.22 or newer project:
-
 ```bash
-go get github.com/justusperillieux/systemd@v0.2.0
+go get github.com/justusperillieux/systemd@v0.1.0
 ```
 
-The repository is private, so the Go tool must be authenticated for
-`github.com/justusschock`.
+Requires Go 1.25 or newer. Import the root package as:
+
+```go
+import systemd "github.com/justusperillieux/systemd"
+```
 
 ## Example
 
@@ -74,8 +77,6 @@ The module provides:
 - versioned lifecycle handoff with live unit and descriptor-identity checks; and
 - bounded, redacted, data-only unit diagnostics.
 
-This library is private, Grid-independent, and intended for reuse by future Go projects.
-
 ## Packages
 
 - `systemd`: typed units, transient properties, and the manager contract.
@@ -84,45 +85,46 @@ This library is private, Grid-independent, and intended for reuse by future Go p
 - `journal`: bounded structured journal messages and an `io.Writer`.
 - `activation`: validated systemd socket-activation descriptors.
 - `custody`: close-on-exec descriptor ownership and duplication.
-- `handoff`: canonical `go-lifecycle` artifacts and verified adoption.
+- `handoff`: canonical `lifecycle` handoff artifacts and verified adoption.
 - `diagnostics`: safe allowlisted unit diagnostics and redacted journal lines.
 
 Linux host integrations use platform syscalls. Portable contracts and unit rendering remain available on other platforms, where host-only constructors report unsupported behavior.
 
 ## Dependencies
 
-Lifecycle transfer imports:
-
-- [`go-lifecycle`](https://github.com/justusperillieux/lifecycle) `v0.2.0`
+- [`github.com/justusperillieux/lifecycle`](https://github.com/justusperillieux/lifecycle)
+  `v0.2.0` for handoff artifacts (it brings in
+  [`github.com/justusperillieux/concurrency`](https://github.com/justusperillieux/concurrency)
+  `v0.2.0`).
+- [`github.com/godbus/dbus/v5`](https://github.com/godbus/dbus) for the D-Bus
+  transport.
+- [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys) for Linux
+  descriptor, pidfd and clock system calls.
 
 Diagnostics is deliberately implemented as a neutral local DTO and reader boundary. Higher layers may translate its packs into another diagnostics abstraction without making this module depend on it.
 
 ## Design constraints
 
-- Keep public contracts independent of Grid and product-specific resource types.
+- Keep public contracts independent of product-specific resource types.
 - Keep the dependency graph acyclic; imports point toward lower-level mechanisms.
-- Put generic lifecycle transfer in `go-lifecycle/handoff` and finite resource-right transfer in `go-resources/handoff`.
+- Leave generic lifecycle transfer to `lifecycle/handoff`; this module adds only systemd unit and descriptor metadata.
 - Keep descriptor ownership out of serializable handoff snapshots; successful adoption owns independent duplicates.
 - Exclude environment values, command arguments, credentials, and arbitrary journal fields from diagnostic packs.
 
-## Development
+## Documentation
 
-Install and run the repository hooks:
+- API reference: [pkg.go.dev/github.com/justusperillieux/systemd](https://pkg.go.dev/github.com/justusperillieux/systemd)
+- Requirements and design decisions: [docs/README.md](docs/README.md)
+  (PRD and ADRs)
 
-```bash
-pre-commit install
-pre-commit run --all-files
-```
+## Contributing
 
-Run the Go checks with:
-
-```bash
-go test -race ./...
-go vet ./...
-```
-
-Local implementation plans live under `docs/` and are intentionally excluded from Git.
+Contributions are welcome through pull requests; nothing is pushed to `main`
+directly. Read [AGENTS.md](AGENTS.md) first: it describes the docs-first
+process, the public API rules and the checks to run before opening a pull
+request.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and
+[NOTICE](NOTICE).
