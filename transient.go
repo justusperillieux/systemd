@@ -53,14 +53,14 @@ func (command ExecCommand) Validate() error {
 		return fmt.Errorf("%w: executable path is not absolute", ErrInvalidProperties)
 	}
 	if err := validatePropertyText(command.Path, false); err != nil {
-		return fmt.Errorf("%w: executable path: %v", ErrInvalidProperties, err)
+		return fmt.Errorf("%w: executable path: %w", ErrInvalidProperties, err)
 	}
 	if len(command.Args) == 0 {
 		return fmt.Errorf("%w: executable has no argv", ErrInvalidProperties)
 	}
 	for index, argument := range command.Args {
 		if err := validatePropertyText(argument, true); err != nil {
-			return fmt.Errorf("%w: argument %d: %v", ErrInvalidProperties, index, err)
+			return fmt.Errorf("%w: argument %d: %w", ErrInvalidProperties, index, err)
 		}
 	}
 	return nil
@@ -107,7 +107,7 @@ type UnitProperties struct {
 // Validate checks common transient-unit properties.
 func (properties UnitProperties) Validate() error {
 	if err := validatePropertyText(properties.Description, true); err != nil {
-		return fmt.Errorf("%w: description: %v", ErrInvalidProperties, err)
+		return fmt.Errorf("%w: description: %w", ErrInvalidProperties, err)
 	}
 	if properties.Slice != "" {
 		if err := validateSliceUnitName(properties.Slice); err != nil {
@@ -128,7 +128,7 @@ func (properties UnitProperties) Validate() error {
 		{name: "Requires", values: properties.Requires},
 	} {
 		if err := validateDependencies(group.values); err != nil {
-			return fmt.Errorf("%w: %s: %v", ErrInvalidProperties, group.name, err)
+			return fmt.Errorf("%w: %s: %w", ErrInvalidProperties, group.name, err)
 		}
 	}
 	return nil
@@ -171,7 +171,7 @@ func (properties ServiceProperties) Validate() error {
 	}
 	for index, command := range properties.ExecStart {
 		if err := command.Validate(); err != nil {
-			return fmt.Errorf("%w: ExecStart %d: %v", ErrInvalidProperties, index, err)
+			return fmt.Errorf("%w: ExecStart %d: %w", ErrInvalidProperties, index, err)
 		}
 	}
 	for _, key := range sortedMapKeys(properties.Environment) {
@@ -179,7 +179,7 @@ func (properties ServiceProperties) Validate() error {
 			return fmt.Errorf("%w: invalid environment key %q", ErrInvalidProperties, key)
 		}
 		if err := validateEnvironmentValue(properties.Environment[key]); err != nil {
-			return fmt.Errorf("%w: environment %q: %v", ErrInvalidProperties, key, err)
+			return fmt.Errorf("%w: environment %q: %w", ErrInvalidProperties, key, err)
 		}
 	}
 	if properties.WorkingDirectory != "" {
@@ -187,14 +187,14 @@ func (properties ServiceProperties) Validate() error {
 			return fmt.Errorf("%w: working directory is not absolute", ErrInvalidProperties)
 		}
 		if err := validatePropertyText(properties.WorkingDirectory, false); err != nil {
-			return fmt.Errorf("%w: working directory: %v", ErrInvalidProperties, err)
+			return fmt.Errorf("%w: working directory: %w", ErrInvalidProperties, err)
 		}
 	}
 	if err := validateOptionalIdentity(properties.User); err != nil {
-		return fmt.Errorf("%w: user: %v", ErrInvalidProperties, err)
+		return fmt.Errorf("%w: user: %w", ErrInvalidProperties, err)
 	}
 	if err := validateOptionalIdentity(properties.Group); err != nil {
-		return fmt.Errorf("%w: group: %v", ErrInvalidProperties, err)
+		return fmt.Errorf("%w: group: %w", ErrInvalidProperties, err)
 	}
 	if err := properties.Restart.Validate(); err != nil {
 		return err
@@ -303,7 +303,7 @@ func NewTransientScope(name UnitName, properties ScopeProperties) (TransientUnit
 // Validate checks the unit name, kind, and all nested properties.
 func (unit TransientUnit) Validate() error {
 	if err := validateConcreteUnitName(unit.Name); err != nil {
-		return fmt.Errorf("%w: name: %v", ErrInvalidProperties, err)
+		return fmt.Errorf("%w: name: %w", ErrInvalidProperties, err)
 	}
 	if (unit.Service == nil) == (unit.Scope == nil) {
 		return fmt.Errorf("%w: exactly one service or scope is required", ErrInvalidProperties)

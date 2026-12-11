@@ -315,3 +315,16 @@ func TestTransientUnitRequiresMatchingSingleKind(t *testing.T) {
 func uint64Pointer(value uint64) *uint64                 { return &value }
 func uint32Pointer(value uint32) *uint32                 { return &value }
 func durationPointer(value time.Duration) *time.Duration { return &value }
+
+// FR-SYSD-05 (ADR-0002)
+func TestTransientUnitValidationWrapsCause(t *testing.T) {
+	t.Parallel()
+
+	err := (TransientUnit{Name: "worker@.service"}).Validate()
+	if !errors.Is(err, ErrInvalidProperties) {
+		t.Fatalf("Validate() = %v, want %v", err, ErrInvalidProperties)
+	}
+	if !errors.Is(err, ErrInvalidUnitName) {
+		t.Fatalf("Validate() = %v, want it to also match %v", err, ErrInvalidUnitName)
+	}
+}

@@ -95,16 +95,16 @@ type UnitState struct {
 // Validate checks the complete state snapshot.
 func (state UnitState) Validate() error {
 	if err := validateConcreteUnitName(state.Name); err != nil {
-		return fmt.Errorf("%w: name: %v", ErrInvalidState, err)
+		return fmt.Errorf("%w: name: %w", ErrInvalidState, err)
 	}
 	if err := state.Load.validate(); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidState, err)
+		return fmt.Errorf("%w: %w", ErrInvalidState, err)
 	}
 	if err := state.Active.validate(); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidState, err)
+		return fmt.Errorf("%w: %w", ErrInvalidState, err)
 	}
 	if err := validateStateLabel(state.Sub); err != nil {
-		return fmt.Errorf("%w: sub state: %v", ErrInvalidState, err)
+		return fmt.Errorf("%w: sub state: %w", ErrInvalidState, err)
 	}
 	return nil
 }
@@ -121,7 +121,7 @@ func (job Job) Validate() error {
 		return fmt.Errorf("%w: zero ID", ErrInvalidJob)
 	}
 	if err := validateConcreteUnitName(job.Unit); err != nil {
-		return fmt.Errorf("%w: unit: %v", ErrInvalidJob, err)
+		return fmt.Errorf("%w: unit: %w", ErrInvalidJob, err)
 	}
 	return nil
 }
@@ -158,10 +158,10 @@ type JobResult struct {
 // Validate checks the job and terminal outcome.
 func (result JobResult) Validate() error {
 	if err := result.Job.Validate(); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidJobResult, err)
+		return fmt.Errorf("%w: %w", ErrInvalidJobResult, err)
 	}
 	if err := result.Outcome.validate(); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidJobResult, err)
+		return fmt.Errorf("%w: %w", ErrInvalidJobResult, err)
 	}
 	return nil
 }
