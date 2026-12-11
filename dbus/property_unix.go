@@ -22,8 +22,7 @@ func encodeTransient(unit systemd.TransientUnit) ([]Property, func() error, erro
 	if unit.Service != nil {
 		serviceProperties, duplicated, err := encodeServiceProperties(*unit.Service)
 		if err != nil {
-			closeDescriptors(duplicated)
-			return nil, nil, err
+			return nil, nil, errors.Join(err, closeDescriptors(duplicated))
 		}
 		descriptors = duplicated
 		properties = append(properties, serviceProperties...)

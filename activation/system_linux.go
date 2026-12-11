@@ -38,7 +38,9 @@ func currentProcessIdentity() ProcessIdentity {
 	if err != nil {
 		return identity
 	}
-	defer unix.Close(descriptor)
+	// The pidfd only serves this best-effort identity probe; a failed close
+	// cannot change the identity that is returned.
+	defer func() { _ = unix.Close(descriptor) }()
 	if handle, _, handleErr := unix.NameToHandleAt(descriptor, "", unix.AT_EMPTY_PATH); handleErr == nil {
 		if bytes := handle.Bytes(); len(bytes) >= 8 {
 			pidfdID := binary.NativeEndian.Uint64(bytes)
