@@ -3,17 +3,19 @@ package systemd
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 )
 
+// NFR-SYSD-03, NFR-SYSD-04
 func TestRepositoryReleaseContract(t *testing.T) {
 	root := repositoryRoot(t)
 	mod := readRepositoryFile(t, root, "go.mod")
 
-	if !strings.Contains(mod, "\ngo 1.22\n") {
-		t.Error("go.mod must declare Go 1.22 as the minimum supported version")
+	if !regexp.MustCompile(`(?m)^go 1\.25$`).MatchString(mod) {
+		t.Error("go.mod must declare Go 1.25 as the minimum supported version")
 	}
 	for _, dependency := range []string{
 		"github.com/justusperillieux/concurrency v0.2.0",
@@ -23,37 +25,50 @@ func TestRepositoryReleaseContract(t *testing.T) {
 			t.Errorf("go.mod must require %s", dependency)
 		}
 	}
-	if strings.Contains(mod, "\nreplace ") || strings.Contains(mod, "\nreplace (") {
+	if regexp.MustCompile(`(?m)^\s*replace\b`).MatchString(mod) {
 		t.Error("go.mod must not contain replace directives")
+	}
+
+	readme := readRepositoryFile(t, root, "README.md")
+	for _, required := range []string{
+		"go get github.com/justusperillieux/systemd@v0.1.0",
+		"Go 1.25 or newer",
+	} {
+		if !strings.Contains(readme, required) {
+			t.Errorf("README.md must contain %q", required)
+		}
 	}
 }
 
+// NFR-SYSD-02, NFR-SYSD-04
 func TestContinuousIntegrationReleaseContract(t *testing.T) {
 	root := repositoryRoot(t)
 	workflow := readRepositoryFile(t, root, ".github/workflows/ci.yml")
 
-	for _, version := range []string{"1.22.x", "1.23.x", "1.24.x", "1.25.x", "1.26.x"} {
+	for _, version := range []string{"'1.25.x'", "'oldstable'", "'stable'"} {
 		if !strings.Contains(workflow, version) {
 			t.Errorf("CI must cover Go %s", version)
 		}
 	}
 	for _, gate := range []string{
-		"go test -race ./...",
+		"go test -race -count=1 ./...",
 		"go vet ./...",
 		"go mod verify",
 		"go mod tidy",
 		"git diff --exit-code -- go.mod go.sum",
 		"git ls-files --error-unmatch go.work",
+		"GOOS=windows GOARCH=amd64 go vet ./...",
+		"GOOS=linux GOARCH=386 go build ./...",
+		"golangci/golangci-lint-action@",
 	} {
 		if !strings.Contains(workflow, gate) {
 			t.Errorf("CI must run %q", gate)
 		}
 	}
-	if !strings.Contains(workflow, "secrets.GO_MODULES_TOKEN") {
-		t.Error("CI must authenticate private module downloads with secrets.GO_MODULES_TOKEN")
-	}
-	if !strings.Contains(workflow, "GOPRIVATE") {
-		t.Error("CI must configure GOPRIVATE for private modules")
+	for _, forbidden := range []string{"pull_request_target", "secrets.", "GOPRIVATE", "GONOSUMDB"} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("CI must not contain %q; every dependency is public", forbidden)
+		}
 	}
 }
 
