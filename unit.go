@@ -130,7 +130,7 @@ func EscapeUnitNameComponent(value string) (string, error) {
 			escaped.WriteByte('-')
 			continue
 		}
-		if unitComponentByteIsSafe(character) && !(index == 0 && character == '.') {
+		if unitComponentByteIsSafe(character) && (index != 0 || character != '.') {
 			escaped.WriteByte(character)
 			continue
 		}

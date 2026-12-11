@@ -5,11 +5,12 @@ import (
 	"errors"
 )
 
+const managerPath ObjectPath = "/org/freedesktop/systemd1"
+
 const (
-	managerPath         ObjectPath = "/org/freedesktop/systemd1"
-	managerInterface               = "org.freedesktop.systemd1.Manager"
-	unitInterface                  = "org.freedesktop.systemd1.Unit"
-	propertiesInterface            = "org.freedesktop.DBus.Properties"
+	managerInterface    = "org.freedesktop.systemd1.Manager"
+	unitInterface       = "org.freedesktop.systemd1.Unit"
+	propertiesInterface = "org.freedesktop.DBus.Properties"
 )
 
 var (

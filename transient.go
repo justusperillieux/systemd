@@ -425,7 +425,7 @@ func asciiDigits(value string) bool {
 }
 
 func validEnvironmentKey(value string) bool {
-	if value == "" || !(asciiLetter(value[0]) || value[0] == '_') {
+	if value == "" || (!asciiLetter(value[0]) && value[0] != '_') {
 		return false
 	}
 	for index := 1; index < len(value); index++ {
