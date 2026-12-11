@@ -18,8 +18,8 @@ func TestRepositoryReleaseContract(t *testing.T) {
 		t.Error("go.mod must declare Go 1.25 as the minimum supported version")
 	}
 	for _, dependency := range []string{
-		"github.com/justusperillieux/concurrency v0.2.0",
-		"github.com/justusperillieux/lifecycle v0.2.0",
+		"github.com/justusperillieux/concurrency v0.4.0",
+		"github.com/justusperillieux/lifecycle v0.2.1",
 	} {
 		if !strings.Contains(mod, dependency) {
 			t.Errorf("go.mod must require %s", dependency)
@@ -31,7 +31,7 @@ func TestRepositoryReleaseContract(t *testing.T) {
 
 	readme := readRepositoryFile(t, root, "README.md")
 	for _, required := range []string{
-		"go get github.com/justusperillieux/systemd@v0.1.0",
+		"go get github.com/justusperillieux/systemd@v0.1.1",
 		"Go 1.25 or newer",
 	} {
 		if !strings.Contains(readme, required) {

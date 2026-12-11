@@ -11,7 +11,7 @@ explicit ownership of descriptors and errors they can test.
 ## Installation
 
 ```bash
-go get github.com/justusperillieux/systemd@v0.1.0
+go get github.com/justusperillieux/systemd@v0.1.1
 ```
 
 Requires Go 1.25 or newer. Import the root package as:
@@ -93,9 +93,9 @@ Linux host integrations use platform syscalls. Portable contracts and unit rende
 ## Dependencies
 
 - [`github.com/justusperillieux/lifecycle`](https://github.com/justusperillieux/lifecycle)
-  `v0.2.0` for handoff artifacts (it brings in
+  `v0.2.1` for handoff artifacts (it brings in
   [`github.com/justusperillieux/concurrency`](https://github.com/justusperillieux/concurrency)
-  `v0.2.0`).
+  `v0.4.0`).
 - [`github.com/godbus/dbus/v5`](https://github.com/godbus/dbus) for the D-Bus
   transport.
 - [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys) for Linux
