@@ -1,8 +1,8 @@
-github.com/godbus/dbus/v5 v5.2.2 h1:TUR3TgtSVDmjiXOgAAyaZbYmIeP3DPkld3jgKGV8mXQ=
-github.com/godbus/dbus/v5 v5.2.2/go.mod h1:3AAv2+hPq5rdnr5txxxRwiGjPXamgoIHgz9FPBfOp3c=
+github.com/godbus/dbus/v5 v5.2.4 h1:F2gUCy++NMIxGmo9J+z5le/+ZC8W1OgeR51P4i9ZB/U=
+github.com/godbus/dbus/v5 v5.2.4/go.mod h1:3AAv2+hPq5rdnr5txxxRwiGjPXamgoIHgz9FPBfOp3c=
 github.com/justusperillieux/concurrency v0.4.0 h1:sYneLHVDAuErNknlkvpA4n2klDaglk1MXXs+vu1a4SU=
 github.com/justusperillieux/concurrency v0.4.0/go.mod h1:9UGi/nRDjJzMplzyngmwSyUT+EcyyAigd4sonpGB3RY=
 github.com/justusperillieux/lifecycle v0.2.1 h1:05qiovx2elag/c4lsvy9r8JfJCDfG7Qf/IHDz7KLWiM=
 github.com/justusperillieux/lifecycle v0.2.1/go.mod h1:+TC6wrYh9wzS+LYU+h16/xWiSVrb4BX3JieFPvDUrgw=
-golang.org/x/sys v0.27.0 h1:wBqf8DvsY9Y/2P8gAfPDEYNuS30J4lPHJxXSb/nJZ+s=
-golang.org/x/sys v0.27.0/go.mod h1:/VUhepiaJMQUp4+oa/7Zr1D23ma6VTLIYjOOTFZPUcA=
+golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
+golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
