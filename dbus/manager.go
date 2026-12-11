@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 var _ systemd.Manager = (*managerImpl)(nil)

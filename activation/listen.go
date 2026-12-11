@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/justusschock/go-systemd/custody"
+	"github.com/justusperillieux/systemd/custody"
 )
 
 const (

@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	systemd "github.com/justusschock/go-systemd"
-	"github.com/justusschock/go-systemd/custody"
+	systemd "github.com/justusperillieux/systemd"
+	"github.com/justusperillieux/systemd/custody"
 )
 
 const (

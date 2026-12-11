@@ -1,12 +1,12 @@
-module github.com/justusschock/go-systemd
+module github.com/justusperillieux/systemd
 
-go 1.22
+go 1.25
 
 require (
 	github.com/godbus/dbus/v5 v5.2.2
-	github.com/justusschock/go-lifecycle v0.2.0
+	github.com/justusperillieux/lifecycle v0.2.0
 )
 
 require golang.org/x/sys v0.27.0
 
-require github.com/justusschock/go-concurrency v0.2.0 // indirect
+require github.com/justusperillieux/concurrency v0.2.0 // indirect

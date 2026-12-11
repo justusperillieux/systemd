@@ -7,7 +7,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/justusschock/go-systemd/custody"
+	"github.com/justusperillieux/systemd/custody"
 	"golang.org/x/sys/unix"
 )
 

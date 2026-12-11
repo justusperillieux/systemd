@@ -2,7 +2,7 @@
 
 package dbus
 
-import systemd "github.com/justusschock/go-systemd"
+import systemd "github.com/justusperillieux/systemd"
 
 // New reports that the native systemd D-Bus adapter is unavailable.
 func New(Connector) (systemd.Manager, error) {

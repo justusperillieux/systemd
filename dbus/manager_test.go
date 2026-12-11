@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 func TestNewSubscribesToJobCompletionAndOwnsConnection(t *testing.T) {

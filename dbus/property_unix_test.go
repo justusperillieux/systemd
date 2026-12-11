@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 func TestStartTransientSendsFailModeAndCleansBusOwnedDescriptors(t *testing.T) {

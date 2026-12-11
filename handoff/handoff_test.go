@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	lifecycle "github.com/justusschock/go-lifecycle"
-	lifecyclehandoff "github.com/justusschock/go-lifecycle/handoff"
-	systemd "github.com/justusschock/go-systemd"
-	"github.com/justusschock/go-systemd/custody"
+	lifecycle "github.com/justusperillieux/lifecycle"
+	lifecyclehandoff "github.com/justusperillieux/lifecycle/handoff"
+	systemd "github.com/justusperillieux/systemd"
+	"github.com/justusperillieux/systemd/custody"
 )
 
 const testMediaType = "application/vnd.justusschock.systemd-handoff+json"

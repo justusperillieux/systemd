@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 // Harness provides isolated manager state for one conformance subtest.

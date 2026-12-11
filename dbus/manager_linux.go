@@ -2,7 +2,7 @@
 
 package dbus
 
-import systemd "github.com/justusschock/go-systemd"
+import systemd "github.com/justusperillieux/systemd"
 
 // New opens a D-Bus transport and constructs a systemd manager around it.
 func New(connector Connector) (systemd.Manager, error) {

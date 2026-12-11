@@ -2,7 +2,7 @@
 
 package custody
 
-import systemd "github.com/justusschock/go-systemd"
+import systemd "github.com/justusperillieux/systemd"
 
 // SystemOperations reports that native descriptor custody is unavailable.
 // Injected Operations remain portable on every platform.

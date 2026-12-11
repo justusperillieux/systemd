@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 func TestSystemOperationsReportsUnsupportedPlatform(t *testing.T) {

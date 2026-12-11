@@ -4,14 +4,14 @@ Typed, Grid-independent systemd integration for Go.
 
 > **Status:** Initial pre-1.0 implementation. Public contracts may still evolve.
 
-Module path: `github.com/justusschock/go-systemd`
+Module path: `github.com/justusperillieux/systemd`
 
 ## Installation
 
 Add the module to a Go 1.22 or newer project:
 
 ```bash
-go get github.com/justusschock/go-systemd@v0.2.0
+go get github.com/justusperillieux/systemd@v0.2.0
 ```
 
 The repository is private, so the Go tool must be authenticated for
@@ -28,7 +28,7 @@ import (
 	"log"
 	"os"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 func main() {
@@ -93,7 +93,7 @@ Linux host integrations use platform syscalls. Portable contracts and unit rende
 
 Lifecycle transfer imports:
 
-- [`go-lifecycle`](https://github.com/justusschock/go-lifecycle) `v0.2.0`
+- [`go-lifecycle`](https://github.com/justusperillieux/lifecycle) `v0.2.0`
 
 Diagnostics is deliberately implemented as a neutral local DTO and reader boundary. Higher layers may translate its packs into another diagnostics abstraction without making this module depend on it.
 

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/justusschock/go-systemd/custody"
+	"github.com/justusperillieux/systemd/custody"
 )
 
 func TestFromEnvironmentDuplicatesMatchingNamedDescriptorsBeforeTransfer(t *testing.T) {

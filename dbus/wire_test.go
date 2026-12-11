@@ -9,7 +9,7 @@ import (
 	"time"
 
 	godbus "github.com/godbus/dbus/v5"
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 func TestGodBusCallsWithWireValuesAndUnwrapsReply(t *testing.T) {

@@ -2,7 +2,7 @@
 
 package notify
 
-import systemd "github.com/justusschock/go-systemd"
+import systemd "github.com/justusperillieux/systemd"
 
 // MonotonicMicroseconds reports that the native monotonic integration is not
 // available on this platform.

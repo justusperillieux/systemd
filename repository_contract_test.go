@@ -16,8 +16,8 @@ func TestRepositoryReleaseContract(t *testing.T) {
 		t.Error("go.mod must declare Go 1.22 as the minimum supported version")
 	}
 	for _, dependency := range []string{
-		"github.com/justusschock/go-concurrency v0.2.0",
-		"github.com/justusschock/go-lifecycle v0.2.0",
+		"github.com/justusperillieux/concurrency v0.2.0",
+		"github.com/justusperillieux/lifecycle v0.2.0",
 	} {
 		if !strings.Contains(mod, dependency) {
 			t.Errorf("go.mod must require %s", dependency)

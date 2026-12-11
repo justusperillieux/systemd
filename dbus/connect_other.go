@@ -2,7 +2,7 @@
 
 package dbus
 
-import systemd "github.com/justusschock/go-systemd"
+import systemd "github.com/justusperillieux/systemd"
 
 // ConnectSystemBus reports that systemd's system bus is unavailable.
 func ConnectSystemBus() (Bus, error) {

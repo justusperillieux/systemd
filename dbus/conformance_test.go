@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	systemd "github.com/justusschock/go-systemd"
-	"github.com/justusschock/go-systemd/internal/conformance"
+	systemd "github.com/justusperillieux/systemd"
+	"github.com/justusperillieux/systemd/internal/conformance"
 )
 
 func TestManagerConformance(t *testing.T) {

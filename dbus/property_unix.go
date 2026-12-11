@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	systemd "github.com/justusschock/go-systemd"
+	systemd "github.com/justusperillieux/systemd"
 )
 
 func encodeTransient(unit systemd.TransientUnit) ([]Property, func() error, error) {

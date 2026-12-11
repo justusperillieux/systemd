@@ -2,7 +2,7 @@
 
 package activation
 
-import systemd "github.com/justusschock/go-systemd"
+import systemd "github.com/justusperillieux/systemd"
 
 // FromSystem reports that systemd socket activation is unavailable.
 func FromSystem() (*Listeners, error) {
