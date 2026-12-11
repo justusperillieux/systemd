@@ -37,7 +37,10 @@ First public release.
   duplication.
 - Package `handoff`: systemd unit and descriptor snapshots as canonical
   `lifecycle` handoff artifacts, adopted only after live unit-state and
-  descriptor-identity checks.
+  descriptor-identity checks, using media type
+  `application/vnd.justusperillieux.systemd-handoff+json` (ADR-0003).
+- Root-package validation errors wrap both their sentinel and the inner
+  cause, so `errors.Is` matches either (ADR-0002).
 - Package `diagnostics`: bounded, redacted unit diagnostic packs with
   allowlisted properties and timestamp/message-only journal lines.
 - Requirements and architecture decision records under `docs/`.

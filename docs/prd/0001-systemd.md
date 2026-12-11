@@ -241,15 +241,9 @@ func (*Adapter) Collect(context.Context, systemd.UnitName) (Pack, error)
 
 - Q1 Should the `Manager` conformance suite in `internal/conformance` become
   public for implementers outside this module?
-- Q2 `handoff.MediaType` is still
-  `application/vnd.justusschock.systemd-handoff+json`. Should the first
-  public release rename it to the `justusperillieux` namespace, as the
-  executor module did for its process reference, accepting that artifacts
-  exported by earlier builds can no longer be adopted?
-- Q3 Root-package validation errors (`UnitState`, `Job`, `JobResult`,
-  transient properties) wrap only their own sentinel and format the inner
-  cause with `%v`, while the sub-packages wrap both with `%w`. Should the
-  inner sentinels (for example `ErrInvalidUnitName`) become reachable with
-  `errors.Is`?
+- Q2 Resolved by ADR-0003: the handoff media type is
+  `application/vnd.justusperillieux.systemd-handoff+json`.
+- Q3 Resolved by ADR-0002: validation errors wrap both their own sentinel
+  and the inner cause with `%w`.
 - Q4 Should `journal` implement journald's sealed-memfd fallback for entries
   larger than 64 KiB?

@@ -22,7 +22,7 @@ import (
 
 const (
 	// MediaType identifies canonical systemd handoff snapshots.
-	MediaType = "application/vnd.justusschock.systemd-handoff+json"
+	MediaType = "application/vnd.justusperillieux.systemd-handoff+json"
 	// SchemaVersion is the handoff document version supported by this package.
 	SchemaVersion uint64 = 1
 

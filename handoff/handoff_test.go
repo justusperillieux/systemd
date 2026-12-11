@@ -17,7 +17,7 @@ import (
 	"github.com/justusperillieux/systemd/custody"
 )
 
-const testMediaType = "application/vnd.justusschock.systemd-handoff+json"
+const testMediaType = "application/vnd.justusperillieux.systemd-handoff+json"
 
 var _ lifecyclehandoff.Exporter[Snapshot] = (*Exporter)(nil)
 var _ lifecyclehandoff.Adopter[*Adoption] = (*Adopter)(nil)

@@ -19,3 +19,5 @@ Requirement area code: `SYSD` (`FR-SYSD-NN`, `NFR-SYSD-NN`).
 | ADR | Title | Status |
 |---|---|---|
 | [0001](adr/0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](adr/0002-wrap-validation-causes.md) | Wrap validation causes with %w | Accepted |
+| [0003](adr/0003-handoff-media-type.md) | Handoff media type in the justusperillieux namespace | Accepted |
