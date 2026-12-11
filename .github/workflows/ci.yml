@@ -1,36 +1,39 @@
 name: CI
 
 on:
-  pull_request:
   push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    name: Go ${{ matrix.go }}
+    name: Test (Go ${{ matrix.go-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        go:
-          - 1.22.x
-          - 1.23.x
-          - 1.24.x
-          - 1.25.x
-          - 1.26.x
-    env:
-      GOPRIVATE: github.com/justusschock/*
-      GONOSUMDB: github.com/justusschock/*
+        # 1.25 is the floor; oldstable and stable are the two supported
+        # upstream releases.
+        go-version: ['1.25.x', 'oldstable', 'stable']
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: ${{ matrix.go }}
-          cache: false
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ matrix.go-version }}
 
       - name: Reject a committed module workspace
         run: |
@@ -39,49 +42,63 @@ jobs:
             exit 1
           fi
 
-      - name: Download modules with private access
-        env:
-          GO_MODULES_TOKEN: ${{ secrets.GO_MODULES_TOKEN }}
-        run: |
-          set -eu
-          test -n "${GO_MODULES_TOKEN}"
-          umask 077
-          trap 'rm -f "${HOME}/.netrc"' EXIT
-          printf 'machine github.com\nlogin x-access-token\npassword %s\n' "${GO_MODULES_TOKEN}" > "${HOME}/.netrc"
-          go mod download
-
       - name: Verify modules
-        run: |
-          go mod verify
-          go list -m all
+        run: go mod verify
 
-      - name: Run unit and integration tests with the race detector
-        run: go test -race ./...
-
-      - name: Run vet
+      - name: Vet
         run: go vet ./...
 
-      - name: Verify tidy module files
+      - name: Test with race detector
+        run: go test -race -count=1 ./...
+
+  cross:
+    name: Cross-compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+
+      # Non-Linux platforms get the portable contracts and unsupported-platform
+      # stubs; vetting compiles the tests too.
+      - name: Vet for windows/amd64
+        run: GOOS=windows GOARCH=amd64 go vet ./...
+
+      # Some tests use values that do not fit a 32-bit int, so only the
+      # production packages are built for 32-bit Linux.
+      - name: Build for linux/386
+        run: GOOS=linux GOARCH=386 go build ./...
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+
+      - name: Check go.mod and go.sum are tidy
         run: |
           go mod tidy
           git diff --exit-code -- go.mod go.sum
 
-      - name: Compile tests for Windows
-        if: matrix.go == '1.26.x'
-        env:
-          GOOS: windows
-          GOARCH: amd64
-          CGO_ENABLED: 0
-        run: go test -run '^$' -exec=true ./...
-
-      - name: Build production packages for Linux 386
-        if: matrix.go == '1.26.x'
-        env:
-          GOOS: linux
-          GOARCH: 386
-          CGO_ENABLED: 0
-        run: go build ./...
-
-      - name: Run repository hooks
-        if: matrix.go == '1.26.x'
-        uses: pre-commit/action@v3.0.1
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
